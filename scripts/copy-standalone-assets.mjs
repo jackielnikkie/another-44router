@@ -1,4 +1,4 @@
-import { cpSync, existsSync } from "node:fs";
+import { cpSync, existsSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
@@ -28,6 +28,14 @@ export function copyStandaloneAssets({ projectRoot = process.cwd(), distDir = pr
   if (existsSync(publicSource)) {
     cpSync(publicSource, publicDestination, { recursive: true, force: true });
     console.log(`[standalone-assets] Copied public assets to ${publicDestination}`);
+  }
+
+  // Turbopack traces the whole project on dynamic fs access, dragging test fixtures
+  // (incl. a webshell-like AV false positive) into the runtime bundle. Drop tests.
+  const testsDestination = resolve(standaloneDir, "tests");
+  if (existsSync(testsDestination)) {
+    rmSync(testsDestination, { recursive: true, force: true });
+    console.log(`[standalone-assets] Removed tests from ${testsDestination}`);
   }
 
   // Without it beside server.js the standalone build serves requests unsanitized.
