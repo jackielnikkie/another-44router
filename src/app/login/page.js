@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Card from "@/shared/components/Card";
 import Button from "@/shared/components/Button";
 import Input from "@/shared/components/Input";
+import LoginBackdrop from "./LoginBackdrop";
 
 export default function LoginPage() {
   const [password, setPassword] = useState("");
@@ -153,10 +154,11 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-dvh flex items-center justify-center bg-bg lg-stage lg-app-shell p-4 relative overflow-hidden">
+      <LoginBackdrop />
       <div className="relative z-10 w-full max-w-md">
         <div className="text-center mb-8">
-          <img src="/logo.jpg" alt="Another 44Router" className="mx-auto mb-4 size-16 rounded-2xl object-cover shadow-sm ring-1 ring-black/5 dark:ring-white/10" />
-          <h1 className="text-3xl font-bold text-primary mb-2">Another 44Router</h1>
+          <img src="/logo.jpg" alt="Another 44Router" className="login-logo mx-auto mb-4 size-16 rounded-2xl object-cover shadow-sm ring-1 ring-black/5 dark:ring-white/10" />
+          <h1 className="login-title text-3xl font-bold mb-2">Another 44Router</h1>
           <p className="text-text-muted">
             {samlAvailable
               ? "Sign in with SAML 2.0 Single Sign-On"
@@ -166,7 +168,7 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <Card>
+        <Card className="login-card">
           {mustChange ? (
             <form onSubmit={handleSetNewPassword} className="flex flex-col gap-4">
               <p className="text-sm text-amber-700 dark:text-amber-400 text-center">

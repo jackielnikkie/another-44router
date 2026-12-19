@@ -35,6 +35,8 @@ export function useTheme() {
     customBackground,
     setCustomBackground,
     resetAppearance,
+    storageError,
+    clearStorageError,
   } = useThemeStore();
 
   // Use useSyncExternalStore to safely subscribe to system theme
@@ -74,5 +76,7 @@ export function useTheme() {
     customBackground,
     setCustomBackground,
     resetAppearance,
+    storageError,
+    clearStorageError,
   };
 }

@@ -13,15 +13,15 @@ function formatTime() {
   return new Date().toLocaleTimeString("en-US", { hour12: false });
 }
 
-// Colored-dot tags to correlate request lines by session (same session → same color)
-const REQ_TAGS = ["🟢", "🔵", "🟣", "🟡", "🟠", "🔴", "⚪", "🟤"];
+// Short text tags to correlate request lines by session (same session -> same tag)
+const REQ_TAGS = ["a1", "b2", "c3", "d4", "e5", "f6", "g7", "h8"];
 let tagCursor = 0;
 
 // Allocate next rotating tag (fallback when no session seed available)
 export function nextTag() {
   const tag = REQ_TAGS[tagCursor % REQ_TAGS.length];
   tagCursor++;
-  return tag;
+  return `req:${tag}`;
 }
 
 // Stable tag derived from a session/connection seed: same seed always maps to the same color
@@ -29,7 +29,7 @@ export function tagForSession(seed) {
   if (!seed) return nextTag();
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) | 0;
-  return REQ_TAGS[Math.abs(h) % REQ_TAGS.length];
+  return `req:${REQ_TAGS[Math.abs(h) % REQ_TAGS.length]}`;
 }
 
 // Print one correlated line: [time] tag symbol message
@@ -69,45 +69,45 @@ function formatData(data) {
 export function debug(tag, message, data) {
   if (LEVEL <= LOG_LEVELS.DEBUG) {
     const dataStr = data ? ` ${formatData(data)}` : "";
-    console.log(`[${formatTime()}] 🔍 [${tag}] ${message}${dataStr}`);
+    console.log(`[${formatTime()}] [DEBUG] [${tag}] ${message}${dataStr}`);
   }
 }
 
 export function info(tag, message, data) {
   if (LEVEL <= LOG_LEVELS.INFO) {
     const dataStr = data ? ` ${formatData(data)}` : "";
-    console.log(`[${formatTime()}] ℹ️  [${tag}] ${message}${dataStr}`);
+    console.log(`[${formatTime()}] [INFO] [${tag}] ${message}${dataStr}`);
   }
 }
 
 export function warn(tag, message, data) {
   if (LEVEL <= LOG_LEVELS.WARN) {
     const dataStr = data ? ` ${formatData(data)}` : "";
-    console.warn(`[${formatTime()}] ⚠️  [${tag}] ${message}${dataStr}`);
+    console.warn(`[${formatTime()}] [WARN] [${tag}] ${message}${dataStr}`);
   }
 }
 
 export function error(tag, message, data) {
   if (LEVEL <= LOG_LEVELS.ERROR) {
     const dataStr = data ? ` ${formatData(data)}` : "";
-    console.log(`[${formatTime()}] ❌ [${tag}] ${message}${dataStr}`);
+    console.log(`[${formatTime()}] [ERROR] [${tag}] ${message}${dataStr}`);
   }
 }
 
 export function request(method, path, extra) {
   const dataStr = extra ? ` ${formatData(extra)}` : "";
-  console.log(`\x1b[36m[${formatTime()}] 📥 ${method} ${path}${dataStr}\x1b[0m`);
+  console.log(`\x1b[36m[${formatTime()}] [HTTP] ${method} ${path}${dataStr}\x1b[0m`);
 }
 
 export function response(status, duration, extra) {
-  const icon = status < 400 ? "📤" : "💥";
+  const level = status < 400 ? "RESP" : "RESP-ERR";
   const dataStr = extra ? ` ${formatData(extra)}` : "";
-  console.log(`[${formatTime()}] ${icon} ${status} (${duration}ms)${dataStr}`);
+  console.log(`[${formatTime()}] ${level} ${status} (${duration}ms)${dataStr}`);
 }
 
 export function stream(event, data) {
   const dataStr = data ? ` ${formatData(data)}` : "";
-  console.log(`[${formatTime()}] 🌊 [STREAM] ${event}${dataStr}`);
+  console.log(`[${formatTime()}] [STREAM] ${event}${dataStr}`);
 }
 
 // Mask sensitive data

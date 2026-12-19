@@ -112,8 +112,9 @@ export function formatDoneLine({ usage, latency }) {
     if (cacheCreate) parts.push(`+${cacheCreate}`);
     inStr += ` (CACHE ${parts.join(" ")})`;
   }
-  const ttftStr = latency?.ttft ? ` · TTFT ${latency.ttft}ms` : "";
-  return `DONE ${latency?.total ?? 0}ms${ttftStr} · ${inStr} · OUT ${outTok}`;
+  const ttftStr = latency?.ttft ? ` | TTFT ${latency.ttft}ms` : "";
+  const tokPerSec = latency?.total > 0 && outTok > 0 ? ` | ${(outTok / (latency.total / 1000)).toFixed(1)} tok/s` : "";
+  return `${latency?.total ?? 0}ms${ttftStr} | ${inStr} | OUT ${outTok}${tokPerSec}`;
 }
 
 export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, endpoint, label = "USAGE", silent = false }) {
@@ -127,7 +128,7 @@ export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, 
   if (!silent) {
     const time = new Date().toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
     const accountSuffix = connectionId ? ` | account=${connectionId.slice(0, 8)}...` : "";
-    console.log(`${COLORS.green}[${time}] 📊 [${label}] ${provider.toUpperCase()} | in=${inTokens} | out=${outTokens}${accountSuffix}${COLORS.reset}`);
+    console.log(`${COLORS.green}[${time}] [${label}] ${provider.toUpperCase()} | in=${inTokens} | out=${outTokens}${accountSuffix}${COLORS.reset}`);
   }
 
   // Canonicalize to one storage convention (prompt_tokens cache-inclusive) so

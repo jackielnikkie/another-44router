@@ -4,7 +4,7 @@
 
 import { FORMATS } from "../translator/formats.js";
 
-// Legacy per-chunk usage console line; off by default (superseded by "📊 done")
+// Legacy per-chunk usage console line; off by default (superseded by the DONE line)
 const DEBUG_USAGE = process.env.LOG_USAGE_VERBOSE === "1";
 
 // ANSI color codes
@@ -428,7 +428,7 @@ export function estimateUsage(body, contentLength, targetFormat = FORMATS.OPENAI
 export function logUsage(provider, usage, model = null, connectionId = null, apiKey = null) {
   if (!usage || typeof usage !== "object") return;
 
-  // Console output moved to the unified "📊 done" line (streamingHandler). Kept as
+  // Console output moved to the unified DONE line (streamingHandler). Kept as
   // a no-op hook so callers stay unchanged; usage persistence happens via saveUsageStats.
   if (!DEBUG_USAGE) return;
 
@@ -441,7 +441,7 @@ export function logUsage(provider, usage, model = null, connectionId = null, api
   const outTokens = usage?.completion_tokens || usage?.output_tokens || 0;
   const accountPrefix = connectionId ? connectionId.slice(0, 8) + "..." : "unknown";
 
-  let msg = `[${getTimeString()}] 📊 ${COLORS.green}[USAGE] ${p} | in=${inTokens} | out=${outTokens} | account=${accountPrefix}${COLORS.reset}`;
+  let msg = `[${getTimeString()}] [USAGE] ${COLORS.green} ${p} | in=${inTokens} | out=${outTokens} | account=${accountPrefix}${COLORS.reset}`;
 
   // Add estimated flag if present
   if (usage.estimated) {

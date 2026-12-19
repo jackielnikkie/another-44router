@@ -22,25 +22,85 @@ export default function ProfilePage() {
     customBackground,
     setCustomBackground,
     resetAppearance,
+    storageError,
+    clearStorageError,
   } = useTheme();
   const [bgInputDraft, setBgInputDraft] = useState(null);
   const [bgError, setBgError] = useState("");
+  const [bgUploading, setBgUploading] = useState(false);
+  const bgFileRef = useRef(null);
   const bgInput =
     bgInputDraft ?? customBackground.replace(/\\(["\\])/g, "$1");
   const setBgInput = (value) => setBgInputDraft(value);
   const applyCustomBackground = () => {
     const raw = bgInput.trim();
     if (!raw) {
-      setBgError("Enter a background image URL.");
+      setBgError("Enter a background image URL or choose an image file.");
       return;
     }
     if (!sanitizeBackgroundUrl(raw)) {
       setBgError("Use an http(s):// or data:image URL.");
       return;
     }
+    clearStorageError();
     setBgError("");
     setCustomBackground(raw);
     setBgInputDraft(raw);
+  };
+
+  // Pick an image from the device (Android gallery/file picker included), then
+  // downscale + compress in the browser so it fits localStorage and looks sharp.
+  const handleBgFileChange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type?.startsWith("image/")) {
+      setBgError("Choose an image file (JPG, PNG, WebP, ...).");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setBgError("Image is too large. Choose an image under 15 MB.");
+      return;
+    }
+    setBgUploading(true);
+    setBgError("");
+    clearStorageError();
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Could not read the image file."));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error("This image format is not supported."));
+          img.onload = () => {
+            try {
+              const MAX_DIM = 1600;
+              const scale = Math.min(1, MAX_DIM / Math.max(img.width || 1, img.height || 1));
+              const width = Math.max(1, Math.round((img.width || 1) * scale));
+              const height = Math.max(1, Math.round((img.height || 1) * scale));
+              const canvas = document.createElement("canvas");
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(img, 0, 0, width, height);
+              resolve(canvas.toDataURL("image/jpeg", 0.82));
+            } catch {
+              reject(new Error("Could not process the image."));
+            }
+          };
+          img.src = String(reader.result || "");
+        };
+        reader.readAsDataURL(file);
+      });
+      const safe = sanitizeBackgroundUrl(dataUrl);
+      if (!safe) throw new Error("Image could not be prepared for background.");
+      setCustomBackground(safe);
+      setBgInputDraft(null);
+    } catch (err) {
+      setBgError(err?.message || "Failed to load image.");
+    } finally {
+      setBgUploading(false);
+    }
   };
   const [locale, setLocale] = useState("en");
   useEffect(() => {
@@ -961,6 +1021,22 @@ export default function ProfilePage() {
 
               <div className="mt-3 flex flex-col sm:flex-row gap-2">
                 <input
+                  ref={bgFileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleBgFileChange}
+                />
+                <Button
+                  variant="secondary"
+                  icon="photo_library"
+                  onClick={() => bgFileRef.current?.click()}
+                  loading={bgUploading}
+                  className="w-full sm:w-auto min-h-11 justify-center"
+                >
+                  {bgUploading ? "Processing..." : "Choose Image"}
+                </Button>
+                <input
                   type="url"
                   inputMode="url"
                   value={bgInput}
@@ -971,7 +1047,7 @@ export default function ProfilePage() {
                   onKeyDown={(e) => {
                     if (e.key === "Enter") applyCustomBackground();
                   }}
-                  placeholder="Custom image URL (https://… or data:image/…)"
+                  placeholder="Or paste image URL (https://…)"
                   aria-label="Custom background image URL"
                   aria-invalid={Boolean(bgError)}
                   className="flex-1 min-w-0 min-h-11 px-3 py-2 rounded-xl text-sm lg-inset"
@@ -984,11 +1060,15 @@ export default function ProfilePage() {
                   Apply
                 </Button>
               </div>
-              {bgError ? (
-                <p className="mt-2 text-xs text-red-500" role="alert">{bgError}</p>
+              {bgError || storageError ? (
+                <p className="mt-2 text-xs text-red-500" role="alert">{bgError || storageError}</p>
               ) : background === "custom" && customBackground ? (
                 <p className="mt-2 text-xs text-text-muted">Custom background applied.</p>
-              ) : null}
+              ) : (
+                <p className="mt-2 text-xs text-text-muted">
+                  Pilih gambar dari folder/galeri Android atau tempel URL. Gambar otomatis dikompres agar ringan di HP.
+                </p>
+              )}
             </div>
           </div>
         </Card>

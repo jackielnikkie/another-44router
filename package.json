@@ -13,6 +13,7 @@
     "build:webpack": "next build --webpack",
     "postbuild": "node scripts/copy-standalone-assets.mjs",
     "postbuild:bun": "node scripts/copy-standalone-assets.mjs",
+    "icons:subset": "node scripts/build-icon-font.mjs",
     "start": "node custom-server.js --port 4444",
     "dev:bun": "bun --bun next dev --webpack --port 4444",
     "build:bun": "bun --bun next build",

@@ -21,7 +21,7 @@ export function createStreamController({ onDisconnect, onError, onFinish, onActi
   let disconnected = false;
   let abortTimeout = null;
 
-  // Only abnormal terminations are logged; normal completion is covered by "📊 done".
+  // Only abnormal terminations are logged; normal completion is covered by "📊the DONE line.
   // isError uses errorLine (always shown, ignores LOG_LEVEL) so failures survive quiet levels.
   const logStream = (symbol, status, isError = false) => {
     const duration = Date.now() - startTime;
@@ -44,7 +44,7 @@ export function createStreamController({ onDisconnect, onError, onFinish, onActi
       onFinish?.();
 
       // Debug-only: Responses API has no [DONE] sentinel, so codex/droid close the
-      // socket on every completed request. "📊 done" is the authoritative outcome line.
+      // socket on every completed request. "📊the DONE line is the authoritative outcome line.
       dbg("CTRL", `${provider}/${model} | disconnect=${reason} | dur=${Date.now() - startTime}ms`);
 
       // Delay abort to allow cleanup
@@ -55,7 +55,7 @@ export function createStreamController({ onDisconnect, onError, onFinish, onActi
       onDisconnect?.({ reason, duration: Date.now() - startTime });
     },
 
-    // Call when stream completes normally (no line here — "📊 done" is authoritative)
+    // Call when stream completes normally (no line here — "📊the DONE line is authoritative)
     handleComplete: () => {
       if (disconnected) return;
       disconnected = true;
@@ -83,7 +83,7 @@ export function createStreamController({ onDisconnect, onError, onFinish, onActi
         return;
       }
 
-      logStream("✗", `ERROR: ${error.message}${error.stack ? `\n    ${error.stack}` : ""}`, true);
+      logStream("ERROR", `${error.message}${error.stack ? `\n    ${error.stack}` : ""}`, true);
       onError?.(error);
     },
 

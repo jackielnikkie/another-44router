@@ -679,12 +679,12 @@ button:disabled,
    Material layers: tint + blur/saturation + specular rim + sheen
    ============================================================ */
 :root {
-  --lg-tint: rgba(255, 255, 255, 0.46);
-  --lg-tint-strong: rgba(255, 255, 255, 0.62);
-  --lg-tint-clear: rgba(255, 255, 255, 0.22);
-  --lg-blur: 22px;
-  --lg-blur-strong: 34px;
-  --lg-saturate: 170%;
+  --lg-tint: rgba(255, 255, 255, 0.34);
+  --lg-tint-strong: rgba(255, 255, 255, 0.46);
+  --lg-tint-clear: rgba(255, 255, 255, 0.16);
+  --lg-blur: 28px;
+  --lg-blur-strong: 44px;
+  --lg-saturate: 185%;
   --lg-brightness: 1.05;
   --lg-border: rgba(15, 23, 42, 0.08);
   --lg-border-strong: rgba(15, 23, 42, 0.10);
@@ -705,9 +705,9 @@ button:disabled,
     inset 0 1px 2px rgba(15, 23, 42, 0.08),
     inset 0 -1px 0 rgba(255, 255, 255, 0.65);
   --lg-glow: rgba(229, 106, 74, 0.20);
-  --lg-surface-tint: rgba(255, 255, 255, 0.78);
-  --lg-pane-tint: rgba(255, 255, 255, 0.70);
-  --lg-pane-flow-tint: rgba(255, 255, 255, 0.40);
+  --lg-surface-tint: rgba(255, 255, 255, 0.52);
+  --lg-pane-tint: rgba(255, 255, 255, 0.42);
+  --lg-pane-flow-tint: rgba(255, 255, 255, 0.28);
   --lg-surface-border: rgba(15, 23, 42, 0.07);
   --lg-surface-border-hover: rgba(15, 23, 42, 0.11);
   --lg-edge: rgba(255, 255, 255, 0.38);
@@ -716,12 +716,12 @@ button:disabled,
 }
 
 .dark {
-  --lg-tint: rgba(44, 44, 46, 0.55);
-  --lg-tint-strong: rgba(32, 32, 34, 0.74);
-  --lg-tint-clear: rgba(44, 44, 46, 0.30);
-  --lg-blur: 24px;
-  --lg-blur-strong: 36px;
-  --lg-saturate: 155%;
+  --lg-tint: rgba(36, 36, 40, 0.38);
+  --lg-tint-strong: rgba(26, 26, 30, 0.52);
+  --lg-tint-clear: rgba(44, 44, 48, 0.18);
+  --lg-blur: 30px;
+  --lg-blur-strong: 46px;
+  --lg-saturate: 190%;
   --lg-brightness: 1.0;
   --lg-border: rgba(255, 255, 255, 0.085);
   --lg-border-strong: rgba(255, 255, 255, 0.115);
@@ -742,9 +742,9 @@ button:disabled,
     inset 0 1px 2px rgba(0, 0, 0, 0.45),
     inset 0 -1px 0 rgba(255, 255, 255, 0.08);
   --lg-glow: rgba(229, 106, 74, 0.26);
-  --lg-surface-tint: rgba(44, 44, 46, 0.84);
-  --lg-pane-tint: rgba(44, 44, 46, 0.70);
-  --lg-pane-flow-tint: rgba(44, 44, 46, 0.40);
+  --lg-surface-tint: rgba(38, 38, 42, 0.58);
+  --lg-pane-tint: rgba(38, 38, 42, 0.48);
+  --lg-pane-flow-tint: rgba(38, 38, 42, 0.26);
   --lg-surface-border: rgba(255, 255, 255, 0.045);
   --lg-surface-border-hover: rgba(255, 255, 255, 0.075);
   --lg-edge: rgba(255, 255, 255, 0.10);
@@ -760,8 +760,8 @@ button:disabled,
   background-image: var(--lg-sheen-soft);
   -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
   backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
-  border: 1px solid var(--lg-border);
-  box-shadow: var(--lg-shadow), inset 0 1px 0 var(--lg-edge);
+  border: 1px solid var(--lg-border-strong);
+  box-shadow: var(--lg-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .lg-glass-strong {
@@ -770,15 +770,19 @@ button:disabled,
   -webkit-backdrop-filter: blur(var(--lg-blur-strong)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
   backdrop-filter: blur(var(--lg-blur-strong)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
   border: 1px solid var(--lg-border-strong);
-  box-shadow: var(--lg-shadow), inset 0 1px 0 var(--lg-edge);
+  box-shadow: var(--lg-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
 }
 
 /* Panes share the card tone, just sheer enough to read as clear glass. */
 .lg-pane {
   background-color: var(--lg-pane-tint);
-  background-image: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  background-image: var(--lg-sheen-soft);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+}
+.lg-glass-strong.lg-pane {
+  -webkit-backdrop-filter: blur(var(--lg-blur-strong)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+  backdrop-filter: blur(var(--lg-blur-strong)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
 }
 .lg-pane-flow {
   background-color: var(--lg-pane-flow-tint);
@@ -1028,8 +1032,11 @@ button:disabled,
 @layer components {
   .lg-surface {
     background-color: var(--lg-surface-tint);
+    background-image: var(--lg-sheen-soft);
+    -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+    backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
     border: 1px solid var(--lg-surface-border);
-    box-shadow: var(--lg-shadow);
+    box-shadow: var(--lg-shadow), inset 0 1px 0 var(--lg-edge);
   }
   .lg-elevated {
     box-shadow: var(--lg-shadow-lift);
@@ -1530,4 +1537,179 @@ html.lg-sidebar-open .lg-scroll-region {
   :root[data-theme-bg="custom"] .lg-stage {
     background-attachment: scroll;
   }
+}
+
+/* ============================================================
+   Login animated backdrop + glass card
+   ============================================================ */
+.login-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  --mx: 0;
+  --my: 0;
+}
+.login-orb-layer {
+  position: absolute;
+  inset: -8%;
+  transform: translate3d(calc(var(--mx) * 34px), calc(var(--my) * 26px), 0);
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.login-orb {
+  position: absolute;
+  display: block;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.42;
+  will-change: transform;
+}
+.dark .login-orb { opacity: 0.36; filter: blur(104px); }
+.login-orb-1 {
+  width: 52vmax; height: 52vmax; left: -14vmax; top: -18vmax;
+  background: radial-gradient(circle at 35% 35%, rgba(229, 106, 74, 0.95), rgba(229, 106, 74, 0) 66%);
+  animation: login-orb-a 19s ease-in-out infinite alternate;
+}
+.login-orb-2 {
+  width: 46vmax; height: 46vmax; right: -12vmax; bottom: -16vmax;
+  background: radial-gradient(circle at 40% 40%, rgba(139, 92, 246, 0.85), rgba(139, 92, 246, 0) 64%);
+  animation: login-orb-b 23s ease-in-out infinite alternate;
+}
+.login-orb-3 {
+  width: 38vmax; height: 38vmax; left: 34%; top: 22%;
+  background: radial-gradient(circle at 50% 50%, rgba(45, 212, 191, 0.72), rgba(45, 212, 191, 0) 66%);
+  animation: login-orb-c 27s ease-in-out infinite alternate;
+}
+.login-grid {
+  position: absolute;
+  inset: -20%;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 58px 58px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 55%, #000 12%, transparent 68%);
+  mask-image: radial-gradient(ellipse at 50% 55%, #000 12%, transparent 68%);
+  transform: perspective(760px) rotateX(58deg) scale(1.55) translate3d(calc(var(--mx) * -18px), calc(var(--my) * -12px), 0);
+  transform-origin: 50% 72%;
+  opacity: 0.55;
+  animation: login-grid-pan 26s linear infinite;
+}
+:root:not(.dark) .login-grid {
+  background-image:
+    linear-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.06) 1px, transparent 1px);
+}
+.login-particles { position: absolute; inset: 0; }
+.login-particles span {
+  position: absolute;
+  display: block;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 12px rgba(255, 180, 120, 0.65);
+  animation: login-float linear infinite;
+}
+:root:not(.dark) .login-particles span {
+  background: rgba(229, 106, 74, 0.55);
+  box-shadow: 0 0 10px rgba(229, 106, 74, 0.35);
+}
+.login-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(110% 85% at 50% 45%, transparent 38%, rgba(0, 0, 0, 0.32) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.18), transparent 28%, transparent 72%, rgba(0, 0, 0, 0.28));
+}
+:root:not(.dark) .login-vignette {
+  background:
+    radial-gradient(110% 85% at 50% 45%, transparent 42%, rgba(15, 23, 42, 0.10) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 30%, transparent 72%, rgba(15, 23, 42, 0.08));
+}
+.login-logo {
+  animation: login-logo-float 5.5s ease-in-out infinite, login-card-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  box-shadow: 0 10px 34px -12px rgba(229, 106, 74, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.login-title {
+  background: linear-gradient(120deg, #ffb199 0%, #e56a4a 42%, #c084fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: login-card-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+}
+.login-card {
+  animation: login-card-in 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+  background-color: color-mix(in srgb, var(--color-surface) 34%, transparent) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(180%) !important;
+  backdrop-filter: blur(34px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow:
+    0 24px 70px -24px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+:root:not(.dark) .login-card {
+  background-color: color-mix(in srgb, var(--color-surface) 46%, transparent) !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+}
+/* Solid / classic styles keep their own surface rules */
+:root[data-theme-style="solid"] .login-card,
+:root[data-theme-style="classic"] .login-card {
+  background-color: var(--color-surface) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@keyframes login-orb-a {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(9vmax, 6vmax, 0) scale(1.12); }
+  100% { transform: translate3d(-4vmax, 11vmax, 0) scale(0.94); }
+}
+@keyframes login-orb-b {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-10vmax, -7vmax, 0) scale(1.15); }
+  100% { transform: translate3d(5vmax, -11vmax, 0) scale(0.92); }
+}
+@keyframes login-orb-c {
+  0% { transform: translate3d(-6vmax, 4vmax, 0) scale(0.9); }
+  50% { transform: translate3d(7vmax, -5vmax, 0) scale(1.18); }
+  100% { transform: translate3d(-3vmax, -8vmax, 0) scale(1); }
+}
+@keyframes login-grid-pan {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 0 58px, 58px 0; }
+}
+@keyframes login-float {
+  0% { transform: translate3d(0, 18px, 0) scale(0.7); opacity: 0; }
+  15% { opacity: 0.7; }
+  85% { opacity: 0.55; }
+  100% { transform: translate3d(14px, -120px, 0) scale(1.1); opacity: 0; }
+}
+@keyframes login-logo-float {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-7px) rotate(1.5deg); }
+}
+@keyframes login-card-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.965); filter: blur(8px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@media (max-width: 768px) {
+  .login-orb { filter: blur(56px); }
+  .dark .login-orb { filter: blur(68px); }
+  .login-grid { opacity: 0.35; }
+  .login-particles span:nth-child(n + 13) { display: none; }
+  .login-card {
+    -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+    backdrop-filter: blur(22px) saturate(165%) !important;
+  }
+  .lg-surface {
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-orb, .login-grid, .login-particles span, .login-logo, .login-title, .login-card {
+    animation: none !important;
+  }
+  .login-orb-layer { transition: none; }
 }
