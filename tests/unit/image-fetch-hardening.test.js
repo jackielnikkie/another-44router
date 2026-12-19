@@ -76,7 +76,7 @@ describe("fetchImageAsBase64 hardening", () => {
   });
 
   it("rejects disguised non-image payload (magic byte mismatch)", async () => {
-    mockFetchOnce(Buffer.from("<?php system($_GET[c]); ?>"));
+    mockFetchOnce(Buffer.from("<html>not an image</html>"));
     expect(await fetchImageAsBase64("https://example.com/evil.png")).toBeNull();
   });
 

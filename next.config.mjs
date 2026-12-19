@@ -40,7 +40,7 @@ const nextConfig = {
     "*": ["./node_modules/undici/**/*"]
   },
   outputFileTracingExcludes: {
-    "*": ["./gitbook/**/*"]
+    "*": ["./gitbook/**/*", "./tests/**/*"]
   },
   images: {
     unoptimized: true
