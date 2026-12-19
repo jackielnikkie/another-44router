@@ -34,13 +34,13 @@ export default function LoginPage() {
   const openGateAndGo = (url) => {
     setGateOpening(true);
     clearTimeout(gateTimerRef.current);
-    gateTimerRef.current = setTimeout(() => window.location.assign(url), 980);
+    gateTimerRef.current = setTimeout(() => window.location.assign(url), 620);
   };
 
   const triggerJail = () => {
     setJailActive(true);
     clearTimeout(jailTimerRef.current);
-    jailTimerRef.current = setTimeout(() => setJailActive(false), 1900);
+    jailTimerRef.current = setTimeout(() => setJailActive(false), 1400);
   };
 
   const releaseJail = () => {

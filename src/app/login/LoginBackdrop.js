@@ -9,12 +9,12 @@ export default function LoginBackdrop() {
   const ref = useRef(null);
   const particles = useMemo(
     () =>
-      Array.from({ length: 22 }, (_, i) => ({
+      Array.from({ length: 14 }, (_, i) => ({
         left: `${(i * 37 + 11) % 100}%`,
         top: `${(i * 53 + 7) % 100}%`,
         size: i % 4 === 0 ? 3 : 2,
         delay: `${(i % 7) * 0.9}s`,
-        duration: `${9 + (i % 6) * 2.4}s`,
+        duration: `${12 + (i % 5) * 2.2}s`,
         opacity: i % 3 === 0 ? 0.55 : 0.3,
       })),
     [],
