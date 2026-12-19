@@ -5,7 +5,7 @@ export default {
   id: "codebuddy-intl",
   alias: "cbai",
   uiAlias: "cbai",
-  hidden: false,
+  hidden: true,
   priority: 90,
   display: {
     name: "CodeBuddy",
@@ -37,6 +37,9 @@ export default {
       combined: true,
       header: "Authorization",
       scheme: "bearer",
+      // Channel check requires the plugin's request/conversation ids — without
+      // them upstream rejects with 400 / 11128 "request illegal".
+      hooks: ["codebuddyHeaders"],
     },
     // Intl billing endpoint mirrors CN shape (data.Response.Data.Accounts[]).
     usage: {

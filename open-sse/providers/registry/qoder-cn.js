@@ -1,5 +1,6 @@
 export default {
   id: "qoder-cn",
+  hidden: true,
   priority: 30,
   alias: "qdcn",
   uiAlias: "qdcn",

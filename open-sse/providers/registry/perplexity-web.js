@@ -1,5 +1,6 @@
 export default {
   id: "perplexity-web",
+  hidden: true,
   priority: 220,
   alias: "perplexity-web",
   aliases: [
@@ -15,6 +16,9 @@ export default {
   },
   category: "webCookie",
   authType: "cookie",
+  // LLM-only provider, parked: no service kind means it stays out of every
+  // dashboard list while the code and saved connections remain intact.
+  serviceKinds: [],
   authHint: "Paste your __Secure-next-auth.session-token cookie value from perplexity.ai",
   transport: {
     baseUrl: "https://www.perplexity.ai/rest/sse/perplexity_ask",

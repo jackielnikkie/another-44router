@@ -1,5 +1,6 @@
 export default {
   id: "tinyfish",
+  hidden: true,
   alias: "tinyfish",
   display: {
     name: "TinyFish",

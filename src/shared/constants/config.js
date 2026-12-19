@@ -7,13 +7,15 @@ export const APP_CONFIG = {
   version: pkg.version,
 };
 
-// Local changelog served by /api/changelog (no external upstream).
+// GitHub configuration
 export const GITHUB_CONFIG = {
-  changelogUrl: "/api/changelog",
+  changelogUrl: "https://raw.githubusercontent.com/decolua/9router/refs/heads/master/CHANGELOG.md",
 };
 
-// Runtime port the app listens on (used for internal self-calls).
-export const APP_PORT = 20128;
+// Local app port shared by internal ping routes
+export const UPDATER_CONFIG = {
+  appPort: 4444,
+};
 
 // Theme configuration
 export const THEME_CONFIG = {
@@ -74,19 +76,3 @@ export const QUOTA_AUTOPING_CONFIG = {
     },
   },
 };
-
-// Re-export from providers.js for backward compatibility
-export {
-  FREE_PROVIDERS,
-  OAUTH_PROVIDERS,
-  APIKEY_PROVIDERS,
-  WEB_COOKIE_PROVIDERS,
-  AI_PROVIDERS,
-  AUTH_METHODS,
-} from "./providers.js";
-
-// Re-export from models.js for backward compatibility
-export {
-  PROVIDER_MODELS,
-  AI_MODELS,
-} from "./models.js";

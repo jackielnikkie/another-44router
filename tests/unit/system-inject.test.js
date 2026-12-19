@@ -7,7 +7,6 @@ import { injectCaveman } from "../../open-sse/rtk/caveman.js";
 import { injectPonytail } from "../../open-sse/rtk/ponytail.js";
 import { CAVEMAN_PROMPTS } from "../../open-sse/rtk/cavemanPrompts.js";
 import { PONYTAIL_PROMPTS } from "../../open-sse/rtk/ponytailPrompt.js";
-import { injectPersona } from "../../open-sse/rtk/persona.js";
 
 const SEP = "\n\n";
 const P1 = "CAVEMAN_TEST_PROMPT_AAA";
@@ -197,6 +196,16 @@ describe("system-inject claude", () => {
     const body = { system: [{ type: CLAUDE_BLOCK.TEXT, text: "a" }] };
     injectSystemPrompt(body, FORMATS.CLAUDE, P1);
     expect(body.system[body.system.length - 1]).toEqual({ type: CLAUDE_BLOCK.TEXT, text: P1 });
+  });
+
+  it("single cached Claude Code identity block stays at system[0]", () => {
+    const identity = "You are Claude Code, Anthropic's official CLI for Claude.";
+    const body = { system: [{ type: CLAUDE_BLOCK.TEXT, text: identity, cache_control: { type: "ephemeral", ttl: "1h" } }] };
+    injectSystemPrompt(body, FORMATS.CLAUDE, P1);
+    expect(body.system).toHaveLength(2);
+    expect(body.system[0].text).toBe(identity);
+    expect(body.system[1].text).toBe(P1);
+    expect(body.system[0].cache_control).toBeDefined();
   });
 
   it("exact idempotency for claude array", () => {
@@ -471,41 +480,4 @@ describe("system-inject fail-open", () => {
     expect(body.messages[0].content).toContain(PONYTAIL_PROMPTS.full.slice(0, 30));
     expect(body.messages[0].content).toContain(afterCaveman);
   });
-
-  it("injectPersona no-ops on empty/null/non-string persona", () => {
-    for (const bad of [null, undefined, "", 42, {}]) {
-      const body = { messages: [{ role: ROLE.SYSTEM, content: "base" }] };
-      expect(() => injectPersona(body, FORMATS.OPENAI, bad)).not.toThrow();
-      expect(body.messages[0].content).toBe("base");
-    }
-  });
-
-  it("injectPersona appends to chat system message and is idempotent", () => {
-    const soul = "You are a helpful assistant.\n\nStay in character.";
-    const body = { messages: [{ role: ROLE.SYSTEM, content: "base" }, { role: ROLE.USER, content: "hi" }] };
-    injectPersona(body, FORMATS.OPENAI, soul);
-    expect(body.messages[0].content).toBe(`base${SEP}${soul}`);
-    injectPersona(body, FORMATS.OPENAI, soul);
-    expect(body.messages[0].content).toBe(`base${SEP}${soul}`);
-  });
-
-  it("injectPersona reaches Claude system and Responses instructions", () => {
-    const soul = "SOUL_MARKER_XYZ";
-    const claude = { system: "base" };
-    injectPersona(claude, FORMATS.CLAUDE, soul);
-    expect(claude.system).toBe(`base${SEP}${soul}`);
-
-    const resp = { instructions: "base" };
-    injectPersona(resp, FORMATS.OPENAI_RESPONSES, soul);
-    expect(resp.instructions).toBe(`base${SEP}${soul}`);
-  });
-
-  it("persona lands before the token-saver style prompts", () => {
-    const body = { messages: [{ role: ROLE.SYSTEM, content: "base" }] };
-    injectPersona(body, FORMATS.OPENAI, "SOUL_FIRST");
-    injectCaveman(body, FORMATS.OPENAI, "full");
-    const out = body.messages[0].content;
-    expect(out.indexOf("SOUL_FIRST")).toBeLessThan(out.indexOf(CAVEMAN_PROMPTS.full.slice(0, 30)));
-  });
-
 });

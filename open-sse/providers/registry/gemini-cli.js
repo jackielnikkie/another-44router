@@ -2,6 +2,7 @@ import { GOOGLE_OAUTH_CLIENT } from "../shared.js";
 
 export default {
   id: "gemini-cli",
+  hidden: true,
   priority: 20,
   hasFree: true,
   alias: "gc",
@@ -27,8 +28,8 @@ export default {
       quotaUrl: "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota",
       loadCodeAssistUrl: "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist",
     },
-    clientId: GOOGLE_OAUTH_CLIENT.clientId,
-    clientSecret: GOOGLE_OAUTH_CLIENT.clientSecret,
+    clientId: "REDACTED",
+    clientSecret: "REDACTED",
   },
   models: [
     { id: "gemini-3.1-pro-preview", name: "Gemini 3.1 Pro Preview" },

@@ -2,6 +2,7 @@
 // JSON body, and the voice is a reference_id (a cloned or preset voice model).
 export default {
   id: "fish-audio",
+  hidden: true,
   alias: "fish",
   display: {
     name: "Fish Audio",

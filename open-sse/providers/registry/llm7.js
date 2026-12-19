@@ -1,5 +1,6 @@
 export default {
   id: "llm7",
+  hidden: true,
   alias: "llm7",
   aliases: [
     "llm-7",

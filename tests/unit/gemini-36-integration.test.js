@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -16,8 +15,6 @@ import {
   removeConnection,
 } from "../../open-sse/services/projectId.js";
 
-const require = createRequire(import.meta.url);
-const mitmConfig = require("../../src/mitm/config.js");
 const here = dirname(fileURLToPath(import.meta.url));
 
 function cloudCodeResponse(projectId) {
@@ -97,34 +94,6 @@ describe("Gemini 3.6 Antigravity tiers", () => {
   );
 });
 
-describe("Gemini 3.6 MITM model extraction", () => {
-  it("exports the model extractor from the side-effect-free MITM config module", () => {
-    expect(mitmConfig.extractModel).toBeTypeOf("function");
-  });
-
-  it.each(["high", "medium", "low"])("extracts the %s thinking tier", (tier) => {
-    const body = Buffer.from(JSON.stringify({
-      request: { generationConfig: { thinkingConfig: { thinkingLevel: tier } } },
-    }));
-
-    expect(mitmConfig.extractModel(
-      "/v1internal/models/gemini-3.6-flash-tiered:streamGenerateContent",
-      body
-    )).toBe(`gemini-3.6-flash-${tier}`);
-  });
-
-  it("defaults invalid or missing thinking levels to medium", () => {
-    const body = Buffer.from(JSON.stringify({
-      request: { generationConfig: { thinkingConfig: { thinkingLevel: "unknown" } } },
-    }));
-
-    expect(mitmConfig.extractModel(
-      "/v1internal/models/gemini-3.6-flash-tiered:streamGenerateContent",
-      body
-    )).toBe("gemini-3.6-flash-medium");
-  });
-});
-
 describe("Gemini 3.6 catalogs and pricing", () => {
   it("exposes the direct Gemini API models and their pricing", () => {
     const ids = gemini.models.map((model) => model.id);
@@ -134,11 +103,4 @@ describe("Gemini 3.6 catalogs and pricing", () => {
     expect(MODEL_PRICING["gemini-3.5-flash-lite"]).toMatchObject({ input: 0.3, output: 2.5 });
   });
 
-  it("keeps the standalone CLI Gemini catalog synchronized", () => {
-    const source = readFileSync(join(here, "../../cli/src/cli/menus/providers.js"), "utf8");
-    const geminiCatalog = source.match(/\n  gemini: \[([\s\S]*?)\n  \],/)?.[1] || "";
-
-    expect(geminiCatalog).toContain("gemini-3.6-flash");
-    expect(geminiCatalog).toContain("gemini-3.5-flash-lite");
-  });
 });

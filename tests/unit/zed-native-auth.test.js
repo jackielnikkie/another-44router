@@ -1,6 +1,6 @@
 // Acceptance suite for the Zed native-app auth fix.
 // Self-isolating: DATA_DIR points at a temp dir before the DB layer loads,
-// so criterion 3's connection save never reaches the real ~/.44router DB.
+// so criterion 3's connection save never reaches the real ~/.9router DB.
 //
 // Covers criteria:
 //   1. Zed proxy starts
@@ -26,13 +26,15 @@ const originalDataDir = process.env.DATA_DIR;
 let startZedProxy, stopZedProxy, registerZedSession, getZedSessionStatus, clearZedSession;
 let generateAuthData, exchangeTokens;
 
+// Importing the OAuth + DB module graph after vi.resetModules() exceeds the 10s default
+// hook timeout under full-suite load (it passes in isolation), so allow 30s.
 beforeAll(async () => {
-  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "44router-zed-auth-"));
+  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "9router-zed-auth-"));
   vi.resetModules();
   ({ startZedProxy, stopZedProxy, registerZedSession, getZedSessionStatus, clearZedSession } =
     await import("@/lib/oauth/utils/server.js"));
   ({ generateAuthData, exchangeTokens } = await import("@/lib/oauth/providers/index.js"));
-});
+}, 30_000);
 
 afterAll(() => {
   fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
@@ -92,6 +94,23 @@ describe("criterion 4 — RSA decrypt works", () => {
       "plaintext-token-abc",
     );
   });
+
+  // With the wrong key, OpenSSL's implicit rejection can make the PKCS#1 v1.5
+  // fallback return random bytes instead of throwing. Stubbed so it is deterministic.
+  it.each(["", "k7#Q", "fifteen-chars!!", "sixteen chars éé"])(
+    "rejects implausible PKCS#1 v1.5 fallback output %j",
+    (garbage) => {
+      const auth = createZedNativeAuthData({}, { nativeAppPort: 1 });
+      vi.spyOn(crypto, "privateDecrypt")
+        .mockImplementationOnce(() => {
+          throw new Error("oaep decoding error");
+        })
+        .mockImplementationOnce(() => Buffer.from(garbage));
+      expect(() => decryptZedAccessToken("AAAA", auth.privateKeyVerifier)).toThrow(
+        /Failed to decrypt Zed access token/,
+      );
+    },
+  );
 
   it("rejects a missing verifier instead of silently failing", () => {
     const auth = createZedNativeAuthData({}, { nativeAppPort: 1 });

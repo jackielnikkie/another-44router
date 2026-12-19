@@ -1,6 +1,7 @@
 // Zed provider — RSA keypair callback auth (NOT standard OAuth).
 export default {
   id: "zed",
+  hidden: true,
   priority: 999,
   alias: "zd",
   uiAlias: "zd",

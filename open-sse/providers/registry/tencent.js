@@ -1,5 +1,6 @@
 export default {
   id: "tencent",
+  hidden: true,
   alias: "hunyuan",
   aliases: ["hunyuan", "tencent-hunyuan"],
   uiAlias: "hunyuan",

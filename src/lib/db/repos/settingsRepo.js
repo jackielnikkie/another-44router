@@ -6,11 +6,6 @@ const DEFAULT_HEADROOM_URL = process.env.HEADROOM_URL || "http://localhost:8787"
 
 const DEFAULT_SETTINGS = {
   cloudEnabled: false,
-  tunnelEnabled: false,
-  tunnelUrl: "",
-  tunnelProvider: "cloudflare",
-  tailscaleEnabled: false,
-  tailscaleUrl: "",
   stickyRoundRobinLimit: 3,
   providerStrategies: {},
   quotaVisibility: {},
@@ -25,7 +20,6 @@ const DEFAULT_SETTINGS = {
   },
   requireLogin: true,
   requireApiKey: true,
-  tunnelDashboardAccess: true,
   authMode: "password",
   ssoType: "oidc",
   oidcIssuerUrl: "",
@@ -34,7 +28,7 @@ const DEFAULT_SETTINGS = {
   oidcScopes: "openid profile email",
   oidcLoginLabel: "Sign in with OIDC",
   samlEntryPoint: "",
-  samlIssuer: "urn:44router:sp",
+  samlIssuer: "urn:9router:sp",
   samlCert: "",
   samlLoginLabel: "Sign in with SAML SSO",
   samlAttributeEmail: "email",
@@ -58,6 +52,11 @@ const DEFAULT_SETTINGS = {
   cavemanLevel: "full",
   ponytailEnabled: false,
   ponytailLevel: "full",
+  customPromptEnabled: false,
+  customPrompt: "",
+  customPromptConfig: null,
+  // REA allow: replace built-in security-policy paragraphs with REA guidance.
+  reaAllowEnabled: false,
   pxpipeEnabled: false,
   pxpipeAutoInstall: true,
   pxpipeMinChars: 25000,
@@ -98,7 +97,19 @@ export function mergeWithDefaults(raw) {
       }
     }
   }
+  const config = merged.customPromptConfig;
+  if (!Array.isArray(config?.presets)) {
+    merged.customPromptConfig = legacyPromptConfig(merged.customPrompt);
+  } else {
+    merged.customPrompt = config.presets.find(p => p?.name === config.active)?.system ?? "";
+  }
   return merged;
+}
+
+function legacyPromptConfig(system) {
+  if (typeof system !== "string" || !system) return { active: "", presets: [] };
+  const name = "Default";
+  return { active: name, presets: [{ name, system, pairs: [] }] };
 }
 
 export async function getSettings() {
@@ -114,6 +125,14 @@ export async function updateSettings(updates) {
     const row = db.get(`SELECT data FROM settings WHERE id = 1`);
     const current = row ? parseJson(row.data, {}) : {};
     next = { ...current, ...updates };
+    // Legacy clients edit only the active preset's system text, never its pairs.
+    if (typeof updates.customPrompt === "string" && !updates.customPromptConfig) {
+      const config = current.customPromptConfig;
+      const active = config?.presets?.find(p => p.name === config.active);
+      if (active) active.system = updates.customPrompt;
+      else next.customPromptConfig = legacyPromptConfig(updates.customPrompt);
+    }
+    if (next.customPromptConfig) delete next.customPrompt;
     db.run(
       `INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
       [stringifyJson(next)],

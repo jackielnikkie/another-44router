@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url);
 const {
   ANTIGRAVITY_IDE_VERSION,
   applyAntigravityIdeVersionOverride,
-} = require("../../src/mitm/antigravityIdeVersion.js");
+} = require("../../open-sse/providers/antigravityIdeVersion.js");
 
 const CURRENT_VERSION = "2.22.0";
 

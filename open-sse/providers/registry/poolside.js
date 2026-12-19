@@ -1,5 +1,6 @@
 export default {
   id: "poolside",
+  hidden: true,
   priority: 60,
   alias: "poolside",
   aliases: [

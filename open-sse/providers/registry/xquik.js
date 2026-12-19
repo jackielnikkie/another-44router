@@ -1,5 +1,6 @@
 export default {
   id: "xquik",
+  hidden: true,
   alias: "xquik",
   display: {
     name: "Xquik",

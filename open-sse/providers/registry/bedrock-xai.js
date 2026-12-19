@@ -1,5 +1,6 @@
 export default {
   id: "bedrock-xai",
+  hidden: true,
   alias: "brx",
   aliases: ["bedrock-grok"],
   uiAlias: "brx",

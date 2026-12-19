@@ -1,5 +1,6 @@
 export default {
   id: "tokenharbor",
+  hidden: true,
   priority: 120,
   alias: "tokenharbor",
   aliases: [

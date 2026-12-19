@@ -1,15 +1,15 @@
 # 🏠 Despliegue en localhost
 
-Ejecuta 44Router en tu máquina local para desarrollo y uso personal.
+Ejecuta 9Router en tu máquina local para desarrollo y uso personal.
 
 ---
 
 ## 📦 Instalación
 
-Instala 44Router globalmente vía npm:
+Instala 9Router globalmente vía npm:
 
 ```bash
-npm install -g 44router
+npm install -g 9router
 ```
 
 **Requisitos:**
@@ -20,10 +20,10 @@ npm install -g 44router
 
 ## 🚀 Iniciar el servidor
 
-Inicia 44Router con un solo comando:
+Inicia 9Router con un solo comando:
 
 ```bash
-44router
+9router
 ```
 
 El dashboard se abrirá automáticamente en tu navegador en `http://localhost:3000`
@@ -31,7 +31,7 @@ El dashboard se abrirá automáticamente en tu navegador en `http://localhost:30
 **Configuración por defecto:**
 - **Dashboard**: `http://localhost:3000`
 - **API Endpoint**: `http://localhost:20128/v1`
-- **Directorio de datos**: `~/.44router`
+- **Directorio de datos**: `~/.9router`
 
 ---
 
@@ -42,7 +42,7 @@ El dashboard se abrirá automáticamente en tu navegador en `http://localhost:30
 Establece un directorio de datos personalizado usando una variable de entorno:
 
 ```bash
-DATA_DIR=/path/to/data 44router
+DATA_DIR=/path/to/data 9router
 ```
 
 ### Puerto personalizado
@@ -53,10 +53,10 @@ El puerto de API (20128) y el puerto del dashboard (3000) están configurados en
 
 ## 🛑 Detener el servidor
 
-Presiona `Ctrl+C` en la terminal donde 44Router se está ejecutando.
+Presiona `Ctrl+C` en la terminal donde 9Router se está ejecutando.
 
 ```bash
-# En la terminal ejecutando 44router
+# En la terminal ejecutando 9router
 ^C  # Presiona Ctrl+C
 ```
 
@@ -69,25 +69,25 @@ El servidor se apagará correctamente y guardará todos los datos.
 Simplemente ejecuta el comando de inicio nuevamente:
 
 ```bash
-44router
+9router
 ```
 
 Todas tus configuraciones, API keys y combos se preservan en el directorio de datos.
 
 ---
 
-## 📊 Actualizar 44Router
+## 📊 Actualizar 9Router
 
 Actualiza a la última versión:
 
 ```bash
-npm update -g 44router
+npm update -g 9router
 ```
 
 Verifica tu versión actual:
 
 ```bash
-npm list -g 44router
+npm list -g 9router
 ```
 
 ---
@@ -113,7 +113,7 @@ Si encuentras errores de permisos durante la instalación:
 
 ```bash
 # Usar sudo (no recomendado)
-sudo npm install -g 44router
+sudo npm install -g 9router
 
 # O corregir los permisos de npm (recomendado)
 mkdir ~/.npm-global
@@ -128,10 +128,10 @@ Si el directorio de datos no es accesible:
 
 ```bash
 # Verificar permisos
-ls -la ~/.44router
+ls -la ~/.9router
 
 # Corregir permisos
-chmod 755 ~/.44router
+chmod 755 ~/.9router
 ```
 
 ---
@@ -139,7 +139,7 @@ chmod 755 ~/.44router
 ## 📁 Estructura del directorio de datos
 
 ```
-~/.44router/
+~/.9router/
 ├── db.json           # Main database (providers, combos, settings)
 ├── logs/             # Application logs
 └── cache/            # Temporary cache files
@@ -149,10 +149,10 @@ chmod 755 ~/.44router
 
 ```bash
 # Respaldo
-cp -r ~/.44router ~/.44router.backup
+cp -r ~/.9router ~/.9router.backup
 
 # Restaurar
-cp -r ~/.44router.backup ~/.44router
+cp -r ~/.9router.backup ~/.9router
 ```
 
 ---

@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { getProviderConnectionById } from "@/models";
+import { getProviderConnectionById, getProviderConnections } from "@/models";
 import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider } from "@/shared/constants/providers";
 import { GEMINI_CONFIG, ZED_HOSTED_CONFIG } from "@/lib/oauth/constants/oauth";
 import { refreshGoogleToken, refreshCodexToken, updateProviderCredentials } from "@/sse/services/tokenRefresh";
 import { resolveOllamaLocalHost } from "open-sse/config/providers.js";
 import { getModelsByProviderId } from "open-sse/config/providerModels.js";
+import { ANTIGRAVITY_IDE_BASE_URL, ANTIGRAVITY_IDE_USER_AGENT, ANTIGRAVITY_IDE_VERSION } from "open-sse/providers/shared.js";
 import { resolveKiroModels } from "open-sse/services/kiroModels.js";
 import { resolveKimchiModels } from "open-sse/services/kimchiModels.js";
 import { resolveQoderModels } from "open-sse/services/qoderModels.js";
@@ -14,7 +15,44 @@ import { resolveCursorModels } from "open-sse/services/cursorModels.js";
 import { resolveZedModels } from "open-sse/shared/zedAuth.js";
 import { resolveClineModels, resolveClinepassModels } from "open-sse/services/clinepassModels.js";
 import { NOUS_MODELS_URL, normalizeNousModels } from "open-sse/services/nous.js";
+import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js";
+import { resolveMiniMaxModels } from "open-sse/services/minimaxModels.js";
+import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
+import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import codexProvider from "open-sse/providers/registry/codex.js";
+import { MISTRAL_VIBE_USER_AGENT } from "open-sse/utils/mistralVibeWire.js";
+
+/**
+ * Fill in what the provider omitted, in the field names the pickers already read.
+ *
+ * Live catalogs are inconsistent: commandcode reports isVL / isReasoning /
+ * contextLength, cursor and zed report almost nothing. Consumers that seed a
+ * model's capabilities (CLI-tool cards) otherwise fall back to a text-only,
+ * non-reasoning default for every live model. The local registry already knows
+ * most of it, so only fill gaps and never overwrite what the provider said.
+ */
+const withModelCapabilities = (provider, models) => {
+  if (!Array.isArray(models)) return [];
+
+  return models.map((model) => {
+    const id = model?.id || model?.slug || model?.model;
+    if (!id) return model;
+
+    const caps = getCapabilitiesForModel(provider, id);
+    const levels = getThinkingLevels(provider, id);
+
+    return {
+      ...model,
+      contextLength: model.contextLength ?? caps.contextWindow,
+      // MiniMax advertises its own output limit per model; without it the
+      // generic rule hides the value the catalogue reports.
+      ...(provider === "minimax" ? { maxOutputTokens: model.maxOutputTokens ?? caps.maxOutput } : {}),
+      isVL: model.isVL ?? caps.vision,
+      isReasoning: model.isReasoning ?? caps.reasoning,
+      ...(Array.isArray(levels) && levels.length > 0 ? { thinking_levels: levels } : {}),
+    };
+  });
+};
 
 const GEMINI_CLI_MODELS_URL = "https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels";
 
@@ -82,11 +120,47 @@ const createOpenAIModelsConfig = (url) => ({
 const normalizeRoutedNousModels = (data) => normalizeNousModels(data).map((model) => ({
   ...model,
   // Live upstream IDs include a vendor namespace (for example,
-  // stepfun/step-5-preview:free). Prefix the owning 44router provider so Basic
+  // stepfun/step-5-preview:free). Prefix the owning 9router provider so Basic
   // Chat does not parse that namespace as the provider itself.
   id: `nous/${model.id}`,
   upstreamModelId: model.id,
 }));
+
+// Mistral Vibe seat catalog (GET /v1/model-catalog?surface=vibe-code):
+// chat models only, with the CLI aliases flattened as usable model ids.
+const parseMistralVibeCatalog = (data) => {
+  const seen = new Set();
+  const out = [];
+  for (const entry of Array.isArray(data?.models) ? data.models : []) {
+    const id = entry?.id;
+    if (!id || seen.has(id)) continue;
+    // Free Vibe accounts cannot call higher_plan models; keep the catalog to
+    // models the signed-in Vibe key can actually use (Test All stays green).
+    if (entry.requires?.kind === "higher_plan") continue;
+    const base = {
+      id,
+      name: entry.label || id,
+      kind: "llm",
+      contextLength: entry.max_context_length,
+      isVL: !!entry.capabilities?.vision,
+      isReasoning: Array.isArray(entry.parameters?.reasoning) && entry.parameters.reasoning.length > 0,
+      ...(entry.requires?.kind ? { requires: entry.requires.kind } : {}),
+    };
+    seen.add(id);
+    out.push(base);
+    for (const alias of Array.isArray(entry.aliases) ? entry.aliases : []) {
+      if (!alias || seen.has(alias)) continue;
+      seen.add(alias);
+      out.push({
+        ...base,
+        id: alias,
+        name: `${entry.label || id} · ${alias}`,
+        aliasOf: id,
+      });
+    }
+  }
+  return out;
+};
 
 const getStaticProviderModels = (providerId) =>
   getModelsByProviderId(providerId).map((model) => ({
@@ -187,15 +261,19 @@ const PROVIDER_MODELS_CONFIG = {
     authPrefix: "Bearer ",
     parseResponse: (data) => data.data || [],
   },
+  // OAuth (sk-ant-oat) token: Bearer + oauth beta header. Live list lets new
+  // Claude models show up without waiting for a 9router release.
   claude: {
-    url: "https://api.anthropic.com/v1/models",
+    url: "https://api.anthropic.com/v1/models?limit=1000",
     method: "GET",
     headers: {
       "Anthropic-Version": "2023-06-01",
+      "Anthropic-Beta": "oauth-2025-04-20",
       "Content-Type": "application/json"
     },
-    authHeader: "x-api-key",
-    parseResponse: (data) => data.data || []
+    authHeader: "Authorization",
+    authPrefix: "Bearer ",
+    parseResponse: (data) => (data.data || []).map((m) => ({ id: m.id, name: m.display_name || m.id }))
   },
   gemini: {
     url: "https://generativelanguage.googleapis.com/v1beta/models",
@@ -220,14 +298,30 @@ const PROVIDER_MODELS_CONFIG = {
       errorLabel: "Failed to fetch Codex models"
     })
   },
-  antigravity: {
-    url: "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:models",
+  antigravity: {    // Live per-account catalog. fetchAvailableModels returns an object map
+    // { models: { "<id>": { displayName, maxTokens, ... } } }.
+    // Requires the Hub client fingerprint headers, otherwise Google returns 403.
+    url: `${ANTIGRAVITY_IDE_BASE_URL}/v1internal:fetchAvailableModels`,
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": ANTIGRAVITY_IDE_USER_AGENT,
+      "X-Client-Name": "antigravity",
+      "X-Client-Version": ANTIGRAVITY_IDE_VERSION,
+    },
     authHeader: "Authorization",
     authPrefix: "Bearer ",
     body: {},
-    parseResponse: (data) => data.models || []
+    parseResponse: (data) => Object.entries(data?.models || {})
+      .filter(([id, info]) => !info?.isInternal && !id.includes("-disabled") && !id.startsWith("tab_"))
+      .map(([id, info]) => ({
+        id,
+        name: info?.displayName || id,
+        contextLength: info?.maxTokens,
+        maxOutputTokens: info?.maxOutputTokens,
+        isVL: !!info?.supportsImages,
+        isReasoning: !!info?.supportsThinking,
+      }))
   },
   github: {
     url: "https://api.githubcopilot.com/models",
@@ -261,6 +355,24 @@ const PROVIDER_MODELS_CONFIG = {
   nous: {
     ...createOpenAIModelsConfig(NOUS_MODELS_URL),
     parseResponse: normalizeRoutedNousModels,
+  },
+  // CommandCode's catalog URL needs no auth, but the route's token guard above
+  // still requires a configured connection, so an empty key cannot enumerate it.
+  commandcode: {
+    customResolver: async () => {
+      const result = await resolveCommandCodeModels();
+      if (result?.models?.length) return { models: result.models };
+      return {
+        models: getStaticProviderModels("commandcode"),
+        warning: "CommandCode returned no live models; falling back to static catalog.",
+      };
+    },
+  },
+  minimax: {
+    customResolver: async (conn) => (await resolveMiniMaxModels(conn)) ?? {
+      models: getStaticProviderModels("minimax"),
+      warning: "MiniMax returned no live models; falling back to static catalog.",
+    },
   },
   anthropic: {
     url: "https://api.anthropic.com/v1/models",
@@ -305,6 +417,18 @@ const PROVIDER_MODELS_CONFIG = {
   groq: createOpenAIModelsConfig("https://api.groq.com/openai/v1/models"),
   xai: createOpenAIModelsConfig("https://api.x.ai/v1/models"),
   mistral: createOpenAIModelsConfig("https://api.mistral.ai/v1/models"),
+  "mistral-vibe": {
+    url: "https://api.mistral.ai/v1/model-catalog?surface=vibe-code",
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "User-Agent": MISTRAL_VIBE_USER_AGENT,
+    },
+    authHeader: "Authorization",
+    authPrefix: "Bearer ",
+    parseResponse: parseMistralVibeCatalog,
+  },
   perplexity: createOpenAIModelsConfig("https://api.perplexity.ai/v1/models"),
   "perplexity-agent": createOpenAIModelsConfig("https://api.perplexity.ai/v1/models"),
   together: createOpenAIModelsConfig("https://api.together.xyz/v1/models"),
@@ -319,6 +443,7 @@ const PROVIDER_MODELS_CONFIG = {
   nanobanana: createOpenAIModelsConfig("https://api.nanobananaapi.ai/v1/models"),
   chutes: createOpenAIModelsConfig("https://llm.chutes.ai/v1/models"),
   nvidia: createOpenAIModelsConfig("https://integrate.api.nvidia.com/v1/models"),
+  synthetic: createOpenAIModelsConfig("https://api.synthetic.new/openai/v1/models"),
   assemblyai: createOpenAIModelsConfig("https://api.assemblyai.com/v1/models"),
   "vercel-ai-gateway": createOpenAIModelsConfig("https://ai-gateway.vercel.sh/v1/models"),
   // OpenAI-compatible aggregators.
@@ -541,16 +666,53 @@ const PROVIDER_MODELS_CONFIG = {
   }
 };
 
+const upstreamModelsError = (provider, connectionId, status, errorText) => {
+  let detail = "";
+  try {
+    const parsed = JSON.parse(errorText);
+    const raw = parsed?.error?.message || parsed?.message || parsed?.error || "";
+    detail = typeof raw === "string" ? raw : JSON.stringify(raw);
+  } catch {
+    detail = String(errorText || "");
+  }
+  detail = detail.replace(/\s+/g, " ").trim().slice(0, 240);
+  return NextResponse.json(
+    {
+      error: `Failed to fetch models: ${status}${detail ? `: ${detail}` : ""}`,
+      status,
+      provider,
+      connectionId,
+    },
+    { status }
+  );
+};
+
 /**
  * GET /api/providers/[id]/models - Get models list from provider
+ * [id] may be a connection id, or a provider id (resolves its active connection).
  */
 export async function GET(request, { params }) {
   try {
     const { id } = await params;
-    const connection = await getProviderConnectionById(id);
+    const rawId = String(id || "");
+    let connection = await getProviderConnectionById(rawId);
 
     if (!connection) {
-      return NextResponse.json({ error: "Connection not found" }, { status: 404 });
+      const isKnownProvider = !!PROVIDER_MODELS_CONFIG[rawId]
+        || isOpenAICompatibleProvider(rawId)
+        || isAnthropicCompatibleProvider(rawId);
+      if (isKnownProvider) {
+        const connections = await getProviderConnections({ provider: rawId });
+        connection = connections.find((conn) => conn.isActive !== false) || connections[0];
+        if (!connection) {
+          return NextResponse.json(
+            { error: `No connection found for provider ${rawId}`, status: 404, provider: rawId },
+            { status: 404 }
+          );
+        }
+      } else {
+        return NextResponse.json({ error: "Connection not found", status: 404 }, { status: 404 });
+      }
     }
 
     if (isOpenAICompatibleProvider(connection.provider)) {
@@ -570,10 +732,7 @@ export async function GET(request, { params }) {
       if (!response.ok) {
         const errorText = await response.text();
         console.log(`Error fetching models from ${connection.provider}:`, errorText);
-        return NextResponse.json(
-          { error: `Failed to fetch models: ${response.status}` },
-          { status: response.status }
-        );
+        return upstreamModelsError(connection.provider, connection.id, response.status, errorText);
       }
 
       const data = await response.json();
@@ -582,7 +741,7 @@ export async function GET(request, { params }) {
       return NextResponse.json({
         provider: connection.provider,
         connectionId: connection.id,
-        models
+        models: withModelCapabilities(connection.provider, models)
       });
     }
 
@@ -611,10 +770,7 @@ export async function GET(request, { params }) {
       if (!response.ok) {
         const errorText = await response.text();
         console.log(`Error fetching models from ${connection.provider}:`, errorText);
-        return NextResponse.json(
-          { error: `Failed to fetch models: ${response.status}` },
-          { status: response.status }
-        );
+        return upstreamModelsError(connection.provider, connection.id, response.status, errorText);
       }
 
       const data = await response.json();
@@ -623,7 +779,7 @@ export async function GET(request, { params }) {
       return NextResponse.json({
         provider: connection.provider,
         connectionId: connection.id,
-        models
+        models: withModelCapabilities(connection.provider, models)
       });
     }
 
@@ -644,7 +800,7 @@ export async function GET(request, { params }) {
       return NextResponse.json({
         provider: connection.provider,
         connectionId: connection.id,
-        models: result.models,
+        models: withModelCapabilities(connection.provider, result.models),
         ...(result.warning ? { warning: result.warning } : {})
       });
     }
@@ -682,10 +838,7 @@ export async function GET(request, { params }) {
     if (!response.ok) {
       const errorText = await response.text();
       console.log(`Error fetching models from ${connection.provider}:`, errorText);
-      return NextResponse.json(
-        { error: `Failed to fetch models: ${response.status}` },
-        { status: response.status }
-      );
+      return upstreamModelsError(connection.provider, connection.id, response.status, errorText);
     }
 
     const data = await response.json();
@@ -694,10 +847,13 @@ export async function GET(request, { params }) {
     return NextResponse.json({
       provider: connection.provider,
       connectionId: connection.id,
-      models
+      models: withModelCapabilities(connection.provider, models)
     });
   } catch (error) {
     console.log("Error fetching provider models:", error);
-    return NextResponse.json({ error: "Failed to fetch models" }, { status: 500 });
+    return NextResponse.json(
+      { error: error?.message || "Failed to fetch models", status: 500 },
+      { status: 500 }
+    );
   }
 }

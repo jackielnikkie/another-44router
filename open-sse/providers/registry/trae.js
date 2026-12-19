@@ -5,6 +5,7 @@
 //   Auth: Authorization: Cloud-IDE-JWT <jwt>
 export default {
   id: "trae",
+  hidden: true,
   alias: "tr",
   uiAlias: "tr",
   aliases: ["marscode"],

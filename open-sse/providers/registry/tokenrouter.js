@@ -1,5 +1,6 @@
 export default {
   id: "tokenrouter",
+  hidden: true,
   alias: "tokenrouter",
   aliases: ["tr"],
   uiAlias: "tokenrouter",

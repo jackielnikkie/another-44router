@@ -1,5 +1,6 @@
 export default {
   id: "bazaarlink",
+  hidden: true,
   alias: "bzl",
   aliases: ["bazaar-link"],
   uiAlias: "bzl",

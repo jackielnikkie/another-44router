@@ -1,5 +1,6 @@
 export default {
   id: "v1m",
+  hidden: true,
   priority: 45,
   alias: "v1m",
   aliases: ["systemone", "jev"],

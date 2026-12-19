@@ -1,7 +1,7 @@
 /**
  * Kimchi executor: strip reasoning_content echoed by clients.
  *
- * Background: when 44Router streams a thinking model (deepseek-r1,
+ * Background: when 9Router streams a thinking model (deepseek-r1,
  * minimax-m3) to a client, the response carries `reasoning_content`.
  * Most OpenAI-compatible SDKs echo the whole history on the next turn,
  * so Kimchi's upstream counts the scratch block as input tokens.
@@ -15,7 +15,7 @@
  * re-trigger upstream complaints about missing reasoning on the next
  * turn.
  */
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 import assert from "node:assert/strict";
 
 import KimchiExecutor, { stripReasoningContent } from "../../open-sse/executors/kimchi.js";

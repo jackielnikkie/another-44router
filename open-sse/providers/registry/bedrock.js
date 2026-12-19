@@ -1,5 +1,6 @@
 export default {
   id: "bedrock",
+  hidden: true,
   alias: "br",
   aliases: ["aws-bedrock"],
   uiAlias: "br",

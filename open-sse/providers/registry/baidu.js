@@ -1,5 +1,6 @@
 export default {
   id: "baidu",
+  hidden: true,
   alias: "qianfan",
   aliases: ["qianfan", "ernie", "baidu-qianfan"],
   uiAlias: "qianfan",

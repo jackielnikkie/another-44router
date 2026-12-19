@@ -1,5 +1,6 @@
 export default {
   id: "glm-cn",
+  hidden: true,
   priority: 130,
   alias: "glm-cn",
   display: {
@@ -21,6 +22,7 @@ export default {
     },
   },
   models: [
+    { id: "glm-5.4", name: "GLM 5.4" },
     { id: "glm-5.3", name: "GLM 5.3" },
     { id: "glm-5.3-flash", name: "GLM 5.3 Flash (Vision)" },
     { id: "glm-5.2", name: "GLM 5.2" },

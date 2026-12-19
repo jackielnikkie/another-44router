@@ -11,6 +11,7 @@
 
 export default {
   id: "minimax-code",
+  hidden: true,
   priority: 80,
   alias: "mm",
   display: {

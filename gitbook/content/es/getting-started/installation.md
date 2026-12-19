@@ -1,6 +1,6 @@
 # Instalación
 
-Guía detallada de instalación de 44Router con consejos de solución de problemas.
+Guía detallada de instalación de 9Router con consejos de solución de problemas.
 
 ---
 
@@ -31,37 +31,37 @@ npm --version
 
 ### Método 1: Instalación global (Recomendado)
 
-Instala 44Router globalmente para usar desde cualquier lugar:
+Instala 9Router globalmente para usar desde cualquier lugar:
 
 ```bash
-npm install -g 44router
+npm install -g 9router
 ```
 
-**Iniciar 44Router:**
+**Iniciar 9Router:**
 
 ```bash
-44router
+9router
 ```
 
 **Beneficios:**
 - ✅ Ejecuta desde cualquier directorio
-- ✅ Comando simple: `44router`
-- ✅ Auto-actualizaciones con `npm update -g 44router`
+- ✅ Comando simple: `9router`
+- ✅ Auto-actualizaciones con `npm update -g 9router`
 
 ### Método 2: Instalación local
 
 Instala en un proyecto específico:
 
 ```bash
-mkdir my-44router
-cd my-44router
-npm install 44router
+mkdir my-9router
+cd my-9router
+npm install 9router
 ```
 
-**Iniciar 44Router:**
+**Iniciar 9Router:**
 
 ```bash
-npx 44router
+npx 9router
 ```
 
 **Beneficios:**
@@ -74,8 +74,8 @@ npx 44router
 Clona y compila desde GitHub:
 
 ```bash
-git clone https://github.com/jackielnikkie/another-44router.git
-cd 44router/app
+git clone https://github.com/decolua/9router.git
+cd 9router/app
 npm install
 npm run build
 npm start
@@ -93,13 +93,13 @@ npm start
 ### Iniciar el servidor
 
 ```bash
-44router
+9router
 ```
 
 **Qué sucede:**
 1. El servidor inicia en `http://localhost:20128`
 2. El dashboard se abre automáticamente en el navegador
-3. Se crea el directorio de datos en `~/.44router`
+3. Se crea el directorio de datos en `~/.9router`
 4. API key generada automáticamente
 
 ### Login del dashboard
@@ -193,7 +193,7 @@ export JWT_SECRET="your-secure-secret-change-this"
 export INITIAL_PASSWORD="your-password"
 
 # Storage
-export DATA_DIR="~/.44router"
+export DATA_DIR="~/.9router"
 
 # Server
 export PORT="20128"
@@ -205,11 +205,11 @@ export ENABLE_REQUEST_LOGS="false"
 
 ### Directorio de datos
 
-**Ubicación por defecto:** `~/.44router`
+**Ubicación por defecto:** `~/.9router`
 
 **Contenido:**
 ```
-~/.44router/
+~/.9router/
   ├── db.json           # Database (providers, combos, usage)
   ├── api-keys.json     # API keys
   └── logs/             # Request logs (if enabled)
@@ -219,7 +219,7 @@ export ENABLE_REQUEST_LOGS="false"
 
 ```bash
 export DATA_DIR="/custom/path"
-44router
+9router
 ```
 
 ### Configuración de puerto
@@ -230,13 +230,13 @@ export DATA_DIR="/custom/path"
 
 ```bash
 export PORT="3000"
-44router
+9router
 ```
 
 **O usa la línea de comandos:**
 
 ```bash
-44router --port 3000
+9router --port 3000
 ```
 
 ---
@@ -263,14 +263,14 @@ kill -9 <PID>
 **Solución 2: Usa otro puerto**
 
 ```bash
-44router --port 3000
+9router --port 3000
 ```
 
 ### Permiso denegado
 
 **Error:**
 ```
-Error: EACCES: permission denied, mkdir '/usr/local/lib/node_modules/44router'
+Error: EACCES: permission denied, mkdir '/usr/local/lib/node_modules/9router'
 ```
 
 **Solución: Usa sudo (no recomendado) o corrige los permisos de npm**
@@ -283,7 +283,7 @@ echo 'export PATH=~/.npm-global/bin:$PATH' >> ~/.bashrc
 source ~/.bashrc
 
 # Luego instalar nuevamente
-npm install -g 44router
+npm install -g 9router
 ```
 
 ### Versión de Node.js muy antigua
@@ -345,23 +345,23 @@ Dashboard → Provider → Disconnect → Reconnect
 
 ### Uso alto de memoria
 
-**Problema:** 44Router usa demasiada RAM
+**Problema:** 9Router usa demasiada RAM
 
 **Solución: Reinicia el servidor**
 
 ```bash
 # Detener
-pkill -f 44router
+pkill -f 9router
 
 # Iniciar
-44router
+9router
 ```
 
 **O usa PM2 para auto-reinicio:**
 
 ```bash
 npm install -g pm2
-pm2 start 44router --name 44router
+pm2 start 9router --name 9router
 pm2 save
 ```
 
@@ -372,8 +372,8 @@ pm2 save
 ### Desarrollo local
 
 ```bash
-npm install -g 44router
-44router
+npm install -g 9router
+9router
 ```
 
 **Caso de uso:** Codificación personal, pruebas
@@ -382,7 +382,7 @@ npm install -g 44router
 
 ```bash
 # Instalar
-npm install -g 44router
+npm install -g 9router
 
 # Configurar
 export JWT_SECRET="your-secure-secret"
@@ -391,7 +391,7 @@ export NODE_ENV="production"
 
 # Iniciar con PM2
 npm install -g pm2
-pm2 start 44router --name 44router
+pm2 start 9router --name 9router
 pm2 save
 pm2 startup
 ```
@@ -401,15 +401,15 @@ pm2 startup
 ### Docker
 
 ```bash
-docker pull 44router/44router:latest
+docker pull 9router/9router:latest
 
 docker run -d \
   -p 20128:20128 \
   -e JWT_SECRET="your-secure-secret" \
   -e INITIAL_PASSWORD="your-password" \
-  -v 44router-data:/root/.44router \
-  --name 44router \
-  44router/44router:latest
+  -v 9router-data:/root/.9router \
+  --name 9router \
+  9router/9router:latest
 ```
 
 **Caso de uso:** Despliegue containerizado, Kubernetes
@@ -444,13 +444,13 @@ server {
 ### Eliminar instalación global
 
 ```bash
-npm uninstall -g 44router
+npm uninstall -g 9router
 ```
 
 ### Eliminar el directorio de datos
 
 ```bash
-rm -rf ~/.44router
+rm -rf ~/.9router
 ```
 
 ### Eliminar la configuración
@@ -458,7 +458,7 @@ rm -rf ~/.44router
 ```bash
 # Eliminar variables de entorno del archivo de configuración del shell
 nano ~/.bashrc  # o ~/.zshrc
-# Eliminar exports relacionados con 44router
+# Eliminar exports relacionados con 9router
 ```
 
 ---
@@ -473,6 +473,6 @@ nano ~/.bashrc  # o ~/.zshrc
 
 ## ¿Necesitas ayuda?
 
-- **Sitio web**: [localhost:20128](http://localhost:20128)
-- **GitHub**: [github.com/jackielnikkie/another-44router](https://github.com/jackielnikkie/another-44router)
-- **Issues**: [github.com/jackielnikkie/another-44router/issues](https://github.com/jackielnikkie/another-44router/issues)
+- **Sitio web**: [9router.com](https://9router.com)
+- **GitHub**: [github.com/decolua/9router](https://github.com/decolua/9router)
+- **Issues**: [github.com/decolua/9router/issues](https://github.com/decolua/9router/issues)

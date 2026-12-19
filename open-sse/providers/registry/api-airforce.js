@@ -1,5 +1,6 @@
 export default {
   id: "api-airforce",
+  hidden: true,
   alias: "af",
   aliases: [
     "airforce",

@@ -1,10 +1,10 @@
 # Integración con otras herramientas
 
-44Router es compatible con cualquier herramienta que soporte el formato de API de OpenAI. Esta guía cubre patrones de integración genéricos para varias herramientas y aplicaciones personalizadas.
+9Router es compatible con cualquier herramienta que soporte el formato de API de OpenAI. Esta guía cubre patrones de integración genéricos para varias herramientas y aplicaciones personalizadas.
 
 ## Resumen
 
-44Router proporciona un endpoint de API compatible con OpenAI que funciona con:
+9Router proporciona un endpoint de API compatible con OpenAI que funciona con:
 - Scripts y aplicaciones personalizadas
 - Clientes de API y herramientas de testing
 - Herramientas CLI y utilidades
@@ -13,20 +13,20 @@
 
 ## Patrón de configuración genérico
 
-Cualquier herramienta compatible con OpenAI puede conectarse a 44Router usando estas configuraciones:
+Cualquier herramienta compatible con OpenAI puede conectarse a 9Router usando estas configuraciones:
 
-**44Router local:**
+**9Router local:**
 ```
 Base URL: http://localhost:20128/v1
 API Key: your-api-key-from-dashboard
-Model: cualquier modelo de 44Router (cc/*, cx/*, glm/*, etc.)
+Model: cualquier modelo de 9Router (cc/*, cx/*, glm/*, etc.)
 ```
 
-**44Router en la nube:**
+**9Router en la nube:**
 ```
-Base URL: http://localhost:20128/v1
+Base URL: https://9router.com/v1
 API Key: your-api-key-from-dashboard
-Model: cualquier modelo de 44Router (cc/*, cx/*, glm/*, etc.)
+Model: cualquier modelo de 9Router (cc/*, cx/*, glm/*, etc.)
 ```
 
 ## Modelos disponibles
@@ -318,9 +318,9 @@ def chat_with_retry(prompt, max_retries=3):
 
 ### Problemas de conexión
 
-**Problema:** No se puede conectar a 44Router
+**Problema:** No se puede conectar a 9Router
 ```bash
-# Verifica si 44Router está corriendo
+# Verifica si 9Router está corriendo
 curl http://localhost:20128/health
 
 # Respuesta esperada:
@@ -328,7 +328,7 @@ curl http://localhost:20128/health
 ```
 
 **Solución:**
-- Verifica que 44Router esté corriendo
+- Verifica que 9Router esté corriendo
 - Verifica que el puerto 20128 no esté bloqueado
 - Asegúrate de tener la URL base correcta (incluir `/v1`)
 
@@ -366,7 +366,7 @@ Error: Request timed out after 30s
 **Solución:**
 - Aumenta el timeout en la configuración del cliente
 - Usa modelos más rápidos para tareas sensibles al tiempo
-- Verifica la conexión de red a 44Router
+- Verifica la conexión de red a 9Router
 
 ### Rate limiting
 

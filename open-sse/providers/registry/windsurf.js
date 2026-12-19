@@ -4,6 +4,7 @@
 //   Service: exa.language_server_pb.LanguageServerService / GetChatMessage
 export default {
   id: "windsurf",
+  hidden: true,
   alias: "ws",
   uiAlias: "ws",
   display: {
@@ -37,7 +38,7 @@ export default {
   //  4) Devin auth1_... → self-serve chain → ide_token used as apiKey on server.self-serve.windsurf.com
   oauth: {
     clientId: "3GUryQ7ldAeKEuD2obYnppsnmj58eP5u",
-    firebaseApiKey: process.env.WINDSURF_FIREBASE_API_KEY || "",
+    firebaseApiKey: "AIzaSyDsOl-1XpT5err0Tcn0TFFod1H8gVGIycY",
     firebaseSignInUrl: "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword",
     registerUrl: "https://register.windsurf.com/exa.seat_management_pb.SeatManagementService/RegisterUser",
     apiServerUrl: "https://server.codeium.com",
@@ -51,7 +52,7 @@ export default {
 
   // Catalog verified against model_configs_v2.bin from Devin CLI (2026.5.x).
   // Dot-notation ids; the executor MODEL_ALIAS_MAP maps these to Windsurf modelUid.
-  // contextLength dropped — 44router schema uses id+name only.
+  // contextLength dropped — 9router schema uses id+name only.
   models: [
     // Cognition / SWE
     { id: "swe-1.6-fast", name: "SWE-1.6 Fast" },

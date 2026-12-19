@@ -1,15 +1,15 @@
 # 🏠 Triển khai Localhost
 
-Chạy 44Router trên máy cá nhân để phát triển và dùng cá nhân.
+Chạy 9Router trên máy cá nhân để phát triển và dùng cá nhân.
 
 ---
 
 ## 📦 Cài đặt
 
-Cài đặt 44Router toàn cục qua npm:
+Cài đặt 9Router toàn cục qua npm:
 
 ```bash
-npm install -g 44router
+npm install -g 9router
 ```
 
 **Yêu cầu:**
@@ -20,10 +20,10 @@ npm install -g 44router
 
 ## 🚀 Khởi động Server
 
-Khởi động 44Router với một lệnh duy nhất:
+Khởi động 9Router với một lệnh duy nhất:
 
 ```bash
-44router
+9router
 ```
 
 Dashboard sẽ tự động mở trong trình duyệt tại `http://localhost:3000`
@@ -31,7 +31,7 @@ Dashboard sẽ tự động mở trong trình duyệt tại `http://localhost:30
 **Cấu hình mặc định:**
 - **Dashboard**: `http://localhost:3000`
 - **API Endpoint**: `http://localhost:20128/v1`
-- **Data Directory**: `~/.44router`
+- **Data Directory**: `~/.9router`
 
 ---
 
@@ -42,7 +42,7 @@ Dashboard sẽ tự động mở trong trình duyệt tại `http://localhost:30
 Đặt thư mục data tùy chỉnh qua biến môi trường:
 
 ```bash
-DATA_DIR=/path/to/data 44router
+DATA_DIR=/path/to/data 9router
 ```
 
 ### Custom Port
@@ -53,10 +53,10 @@ Port API (20128) và port dashboard (3000) được cấu hình trong applicatio
 
 ## 🛑 Dừng Server
 
-Nhấn `Ctrl+C` trong terminal đang chạy 44Router.
+Nhấn `Ctrl+C` trong terminal đang chạy 9Router.
 
 ```bash
-# In the terminal running 44router
+# In the terminal running 9router
 ^C  # Press Ctrl+C
 ```
 
@@ -69,25 +69,25 @@ Server sẽ shutdown an toàn và lưu mọi dữ liệu.
 Chỉ cần chạy lệnh start lại:
 
 ```bash
-44router
+9router
 ```
 
 Mọi cấu hình, API keys và combos được giữ lại trong thư mục data.
 
 ---
 
-## 📊 Cập nhật 44Router
+## 📊 Cập nhật 9Router
 
 Cập nhật phiên bản mới nhất:
 
 ```bash
-npm update -g 44router
+npm update -g 9router
 ```
 
 Kiểm tra version hiện tại:
 
 ```bash
-npm list -g 44router
+npm list -g 9router
 ```
 
 ---
@@ -113,7 +113,7 @@ Nếu gặp lỗi permission khi cài đặt:
 
 ```bash
 # Use sudo (not recommended)
-sudo npm install -g 44router
+sudo npm install -g 9router
 
 # Or fix npm permissions (recommended)
 mkdir ~/.npm-global
@@ -128,10 +128,10 @@ Nếu thư mục data không truy cập được:
 
 ```bash
 # Check permissions
-ls -la ~/.44router
+ls -la ~/.9router
 
 # Fix permissions
-chmod 755 ~/.44router
+chmod 755 ~/.9router
 ```
 
 ---
@@ -139,7 +139,7 @@ chmod 755 ~/.44router
 ## 📁 Cấu trúc Data Directory
 
 ```
-~/.44router/
+~/.9router/
 ├── db.json           # Main database (providers, combos, settings)
 ├── logs/             # Application logs
 └── cache/            # Temporary cache files
@@ -149,10 +149,10 @@ chmod 755 ~/.44router
 
 ```bash
 # Backup
-cp -r ~/.44router ~/.44router.backup
+cp -r ~/.9router ~/.9router.backup
 
 # Restore
-cp -r ~/.44router.backup ~/.44router
+cp -r ~/.9router.backup ~/.9router
 ```
 
 ---

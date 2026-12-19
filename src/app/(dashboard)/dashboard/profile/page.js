@@ -5,23 +5,47 @@ import { Card, Button, Toggle, Input } from "@/shared/components";
 import Modal, { ConfirmModal } from "@/shared/components/Modal";
 import LanguageSwitcher from "@/shared/components/LanguageSwitcher";
 import { useTheme } from "@/shared/hooks/useTheme";
+import { sanitizeBackgroundUrl } from "@/store/themeStore";
 import { cn } from "@/shared/utils/cn";
 import { APP_CONFIG } from "@/shared/constants/config";
-import { LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
+import { getPreferredLocale } from "@/i18n/preference";
 import { LOCALE_FLAGS } from "@/shared/constants/locales";
 
-function getLocaleFromCookie() {
-  if (typeof document === "undefined") return "en";
-  const cookie = document.cookie
-    .split(";")
-    .find((c) => c.trim().startsWith(`${LOCALE_COOKIE}=`));
-  const value = cookie ? decodeURIComponent(cookie.split("=")[1]) : "en";
-  return normalizeLocale(value);
-}
-
 export default function ProfilePage() {
-  const { theme, setTheme, isDark } = useTheme();
-  const [locale, setLocale] = useState(() => getLocaleFromCookie());
+  const {
+    theme,
+    setTheme,
+    style,
+    setStyle,
+    background,
+    setBackground,
+    customBackground,
+    setCustomBackground,
+    resetAppearance,
+  } = useTheme();
+  const [bgInputDraft, setBgInputDraft] = useState(null);
+  const [bgError, setBgError] = useState("");
+  const bgInput =
+    bgInputDraft ?? customBackground.replace(/\\(["\\])/g, "$1");
+  const setBgInput = (value) => setBgInputDraft(value);
+  const applyCustomBackground = () => {
+    const raw = bgInput.trim();
+    if (!raw) {
+      setBgError("Enter a background image URL.");
+      return;
+    }
+    if (!sanitizeBackgroundUrl(raw)) {
+      setBgError("Use an http(s):// or data:image URL.");
+      return;
+    }
+    setBgError("");
+    setCustomBackground(raw);
+    setBgInputDraft(raw);
+  };
+  const [locale, setLocale] = useState("en");
+  useEffect(() => {
+    setLocale(getPreferredLocale());
+  }, []);
   const [langOpen, setLangOpen] = useState(false);
   const [shutdownOpen, setShutdownOpen] = useState(false);
   const [isShuttingDown, setIsShuttingDown] = useState(false);
@@ -57,7 +81,7 @@ export default function ProfilePage() {
   const [ssoTypeTab, setSsoTypeTab] = useState("saml");
   const [samlForm, setSamlForm] = useState({
     samlEntryPoint: "",
-    samlIssuer: "urn:44router:sp",
+    samlIssuer: "urn:9router:sp",
     samlCert: "",
     samlLoginLabel: "Sign in with SAML SSO",
     samlAttributeEmail: "email",
@@ -103,7 +127,7 @@ export default function ProfilePage() {
         setSsoTypeTab(data?.ssoType || "saml");
         setSamlForm({
           samlEntryPoint: data?.samlEntryPoint || "",
-          samlIssuer: data?.samlIssuer || "urn:44router:sp",
+          samlIssuer: data?.samlIssuer || "urn:9router:sp",
           samlCert: data?.samlCert || "",
           samlLoginLabel: data?.samlLoginLabel || "Sign in with SAML SSO",
           samlAttributeEmail: data?.samlAttributeEmail || "email",
@@ -523,7 +547,7 @@ export default function ProfilePage() {
         setSamlForm((prev) => ({
           ...prev,
           samlEntryPoint: ssoUrl || prev.samlEntryPoint,
-          samlIssuer: prev.samlIssuer || "urn:44router:sp",
+          samlIssuer: prev.samlIssuer || "urn:9router:sp",
           samlCert: certStr || prev.samlCert,
         }));
 
@@ -562,7 +586,7 @@ export default function ProfilePage() {
         authMode: targetAuthMode,
         ssoType: "saml",
         samlEntryPoint: samlForm.samlEntryPoint.trim(),
-        samlIssuer: samlForm.samlIssuer.trim() || "urn:44router:sp",
+        samlIssuer: samlForm.samlIssuer.trim() || "urn:9router:sp",
         samlCert: samlForm.samlCert.trim(),
         samlLoginLabel: samlForm.samlLoginLabel.trim() || "Sign in with SAML SSO",
         samlAttributeEmail: samlForm.samlAttributeEmail.trim() || "email",
@@ -665,7 +689,7 @@ export default function ProfilePage() {
     setDbStatus({ type: "", message: "" });
     try {
       const res = await fetch("/api/settings/database", {
-        headers: { "x-44r-password": password },
+        headers: { "x-9r-password": password },
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -679,7 +703,7 @@ export default function ProfilePage() {
       const anchor = document.createElement("a");
       const stamp = new Date().toISOString().replace(/[.:]/g, "-");
       anchor.href = url;
-      anchor.download = `44router-backup-${stamp}.json`;
+      anchor.download = `9router-backup-${stamp}.json`;
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
@@ -744,7 +768,7 @@ export default function ProfilePage() {
   const handleShutdown = async () => {
     setIsShuttingDown(true);
     try {
-      await fetch("/api/shutdown", { method: "POST" });
+      await fetch("/api/version/shutdown", { method: "POST" });
     } catch (e) {
       // Expected to fail as server shuts down; ignore error
     }
@@ -768,42 +792,20 @@ export default function ProfilePage() {
       <div className="flex flex-col gap-6">
         {/* Local Mode Info */}
         <Card>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
-            <div className="flex items-center gap-3 sm:gap-4">
-              <div className="size-10 sm:size-12 rounded-lg bg-green-500/10 text-green-500 flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-xl sm:text-2xl">computer</span>
-              </div>
-              <div>
-                <h2 className="text-lg sm:text-xl font-semibold">Local Mode</h2>
-                <p className="text-sm text-text-muted">Running on your machine</p>
-              </div>
+          <div className="flex items-center gap-3 sm:gap-4 mb-4">
+            <div className="size-10 sm:size-12 rounded-lg bg-green-500/10 text-green-500 flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-xl sm:text-2xl">computer</span>
             </div>
-            <div className="inline-flex p-1 rounded-lg bg-black/5 dark:bg-white/5 w-full sm:w-auto">
-              {["light", "dark", "system"].map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setTheme(option)}
-                  className={cn(
-                    "flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-md font-medium transition-all flex-1 sm:flex-initial",
-                    theme === option
-                      ? "bg-white dark:bg-white/10 text-text-main shadow-sm"
-                      : "text-text-muted hover:text-text-main"
-                  )}
-                >
-                  <span className="material-symbols-outlined text-[18px]">
-                    {option === "light" ? "light_mode" : option === "dark" ? "dark_mode" : "contrast"}
-                  </span>
-                  <span className="capitalize text-xs sm:text-sm">{option}</span>
-                </button>
-              ))}
+            <div>
+              <h2 className="text-lg sm:text-xl font-semibold">Local Mode</h2>
+              <p className="text-sm text-text-muted">Running on your machine</p>
             </div>
           </div>
           <div className="flex flex-col gap-3 pt-4 border-t border-border">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 rounded-lg bg-bg border border-border gap-2">
               <div>
                 <p className="font-medium text-sm sm:text-base">Database Location</p>
-                <p className="text-xs sm:text-sm text-text-muted font-mono break-all">~/.44router/db/data.sqlite</p>
+                <p className="text-xs sm:text-sm text-text-muted font-mono break-all">~/.9router/db/data.sqlite</p>
               </div>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -841,6 +843,156 @@ export default function ProfilePage() {
           </div>
         </Card>
 
+        {/* Appearance */}
+        <Card>
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="size-10 rounded-lg bg-purple-500/10 text-purple-500 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[20px]">palette</span>
+              </div>
+              <h3 className="text-base sm:text-lg font-semibold">Appearance</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                resetAppearance();
+                setBgError("");
+                setBgInputDraft(null);
+              }}
+              className="shrink-0 inline-flex items-center gap-1 min-h-10 px-3 rounded-full text-xs sm:text-sm font-medium border border-border text-text-muted hover:text-text-main transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]">restart_alt</span>
+              Reset
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-5">
+            {/* Mode */}
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-2">Mode</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[
+                  { id: "light", label: "Light", icon: "light_mode" },
+                  { id: "dark", label: "Dark", icon: "dark_mode" },
+                  { id: "system", label: "System", icon: "contrast" },
+                ].map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={theme === option.id}
+                    onClick={() => setTheme(option.id)}
+                    className={cn(
+                      "flex items-center justify-center gap-2 min-h-11 px-3 py-2 rounded-xl text-sm font-medium transition-colors",
+                      theme === option.id
+                        ? "bg-[#e56a4a] text-white shadow-sm"
+                        : "lg-inset text-text-muted hover:text-text-main"
+                    )}
+                  >
+                    <span className="material-symbols-outlined text-[18px]">{option.icon}</span>
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Style */}
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-2">Style</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[
+                  { id: "glass", label: "Liquid Glass", hint: "Translucent blur" },
+                  { id: "solid", label: "Solid", hint: "Opaque surfaces" },
+                  { id: "classic", label: "Classic", hint: "Flat & retro" },
+                ].map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={style === option.id}
+                    onClick={() => setStyle(option.id)}
+                    className={cn(
+                      "flex flex-col items-start gap-0.5 min-h-11 px-3 py-2 rounded-xl text-left transition-colors border",
+                      style === option.id
+                        ? "border-[#e56a4a] bg-[#e56a4a]/10 text-text-main"
+                        : "border-border lg-inset text-text-muted hover:text-text-main"
+                    )}
+                  >
+                    <span className="text-sm font-medium">{option.label}</span>
+                    <span className="text-[11px] opacity-80">{option.hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Background */}
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-2">Background</p>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {[
+                  { id: "default", label: "Default" },
+                  { id: "plain", label: "Plain" },
+                  { id: "warm", label: "Warm" },
+                  { id: "mesh", label: "Mesh" },
+                  { id: "custom", label: "Custom" },
+                ].map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={background === option.id}
+                    onClick={() => {
+                      if (option.id === "custom") {
+                        if (bgInput.trim() && sanitizeBackgroundUrl(bgInput)) applyCustomBackground();
+                        else setBgError("Enter an image URL below to use a custom background.");
+                      } else {
+                        setBackground(option.id);
+                      }
+                    }}
+                    className={cn(
+                      "flex flex-col items-stretch gap-1.5 min-h-11 p-1.5 rounded-xl border text-left transition-colors",
+                      background === option.id
+                        ? "border-[#e56a4a] text-text-main"
+                        : "border-border text-text-muted hover:text-text-main"
+                    )}
+                  >
+                    <span className={`appearance-swatch appearance-swatch-${option.id}`} aria-hidden="true" />
+                    <span className="text-xs font-medium px-0.5">{option.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-3 flex flex-col sm:flex-row gap-2">
+                <input
+                  type="url"
+                  inputMode="url"
+                  value={bgInput}
+                  onChange={(e) => {
+                    setBgInput(e.target.value);
+                    if (bgError) setBgError("");
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") applyCustomBackground();
+                  }}
+                  placeholder="Custom image URL (https://… or data:image/…)"
+                  aria-label="Custom background image URL"
+                  aria-invalid={Boolean(bgError)}
+                  className="flex-1 min-w-0 min-h-11 px-3 py-2 rounded-xl text-sm lg-inset"
+                />
+                <Button
+                  variant="secondary"
+                  onClick={applyCustomBackground}
+                  className="w-full sm:w-auto min-h-11 justify-center"
+                >
+                  Apply
+                </Button>
+              </div>
+              {bgError ? (
+                <p className="mt-2 text-xs text-red-500" role="alert">{bgError}</p>
+              ) : background === "custom" && customBackground ? (
+                <p className="mt-2 text-xs text-text-muted">Custom background applied.</p>
+              ) : null}
+            </div>
+          </div>
+        </Card>
+
         {/* Language */}
         <Card>
           <div className="flex items-center gap-3 mb-4">
@@ -851,7 +1003,7 @@ export default function ProfilePage() {
           </div>
           <button
             onClick={() => setLangOpen(true)}
-            className="flex items-center justify-between w-full p-3 rounded-lg bg-bg border border-border hover:border-primary/50 transition-colors"
+            className="flex items-center justify-between w-full p-3 rounded-lg bg-bg border border-border hover:border-brand-500/50 transition-colors"
             data-i18n-skip="true"
           >
             <span className="text-sm text-text-muted">Display language</span>
@@ -862,7 +1014,7 @@ export default function ProfilePage() {
         {/* Security */}
         <Card>
           <div className="flex items-center gap-3 mb-4">
-            <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
+            <div className="p-2 rounded-lg bg-brand-500/10 text-primary shrink-0">
               <span className="material-symbols-outlined text-[20px]">shield</span>
             </div>
             <h3 className="text-base sm:text-lg font-semibold">Security</h3>
@@ -974,14 +1126,15 @@ export default function ProfilePage() {
               {/* SSO Protocol Switcher Tabs */}
               <div className="flex flex-col gap-2">
                 <label className="font-medium text-sm sm:text-base">SSO Protocol</label>
-                <div className="flex p-1 rounded-lg bg-black/5 dark:bg-white/5 border border-border">
+                <div className="flex p-1 rounded-full lg-inset">
                   <button
                     type="button"
+                    aria-pressed={ssoTypeTab === "saml"}
                     onClick={() => setSsoTypeTab("saml")}
                     className={cn(
-                      "flex-1 py-1.5 px-3 rounded-md font-medium text-xs sm:text-sm transition-all text-center",
+                      "flex-1 py-1.5 px-3 rounded-full font-medium text-xs sm:text-sm transition-all text-center",
                       ssoTypeTab === "saml"
-                        ? "bg-white dark:bg-white/10 text-text-main shadow-sm"
+                        ? "bg-[#e56a4a] text-white shadow-sm"
                         : "text-text-muted hover:text-text-main"
                     )}
                   >
@@ -989,11 +1142,12 @@ export default function ProfilePage() {
                   </button>
                   <button
                     type="button"
+                    aria-pressed={ssoTypeTab === "oidc"}
                     onClick={() => setSsoTypeTab("oidc")}
                     className={cn(
-                      "flex-1 py-1.5 px-3 rounded-md font-medium text-xs sm:text-sm transition-all text-center",
+                      "flex-1 py-1.5 px-3 rounded-full font-medium text-xs sm:text-sm transition-all text-center",
                       ssoTypeTab === "oidc"
-                        ? "bg-white dark:bg-white/10 text-text-main shadow-sm"
+                        ? "bg-[#e56a4a] text-white shadow-sm"
                         : "text-text-muted hover:text-text-main"
                     )}
                   >
@@ -1038,7 +1192,7 @@ export default function ProfilePage() {
                         className={cn(
                           "text-left rounded-lg border p-3 transition-colors",
                           active
-                            ? "border-primary bg-primary/5"
+                            ? "border-brand-500 bg-brand-500/5"
                             : "border-border bg-bg hover:bg-black/5 dark:hover:bg-white/5"
                         )}
                         disabled={loading || oidcLoading || samlLoading}
@@ -1082,7 +1236,7 @@ export default function ProfilePage() {
 
                     {showSamlGuide && (
                       <div className="p-4 border-t border-border bg-surface/30 text-xs text-text-main flex flex-col gap-3">
-                        <div className="p-2.5 rounded border border-primary/20 bg-primary/5 text-primary text-xs">
+                        <div className="p-2.5 rounded border border-brand-500/20 bg-brand-500/5 text-primary text-xs">
                           <p className="font-semibold mb-1">🔑 Required Service Provider (SP) Values for your IdP Setup:</p>
                           <ul className="list-disc pl-4 space-y-1 font-mono text-[11px]">
                             <li>
@@ -1091,7 +1245,7 @@ export default function ProfilePage() {
                             </li>
                             <li>
                               <b>SP Entity ID / Audience URI:</b>{" "}
-                              <code className="bg-bg px-1 py-0.5 rounded break-all">{samlForm.samlIssuer || "urn:44router:sp"}</code>
+                              <code className="bg-bg px-1 py-0.5 rounded break-all">{samlForm.samlIssuer || "urn:9router:sp"}</code>
                             </li>
                             <li>
                               <b>NameID Format:</b>{" "}
@@ -1108,7 +1262,7 @@ export default function ProfilePage() {
                             <ol className="list-decimal pl-4 text-text-muted space-y-1">
                               <li>Applications → <b>Add application</b> → Select <b>Add custom SAML 2.0 application</b>.</li>
                               <li>Set <b>Application ACS URL</b> to <code className="text-text-main font-mono">{samlAcsUrl}</code>.</li>
-                              <li>Set <b>Application SAML audience</b> to <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:44router:sp"}</code>.</li>
+                              <li>Set <b>Application SAML audience</b> to <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:9router:sp"}</code>.</li>
                               <li>Under <i>Attribute mappings</i>, map <code className="text-text-main font-mono">Subject</code> or <code className="text-text-main font-mono">email</code> to <code className="text-text-main font-mono">${`{user:email}`}</code>.</li>
                               <li>Download <b>IAM Identity Center SAML metadata XML</b> file and use 1-Click Import below!</li>
                             </ol>
@@ -1121,7 +1275,7 @@ export default function ProfilePage() {
                             <ol className="list-decimal pl-4 text-text-muted space-y-1">
                               <li>Enterprise Applications → <b>New application</b> → <b>Create your own application</b>.</li>
                               <li>Select <b>Single sign-on</b> → <b>SAML</b>.</li>
-                              <li><b>Identifier (Entity ID):</b> <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:44router:sp"}</code></li>
+                              <li><b>Identifier (Entity ID):</b> <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:9router:sp"}</code></li>
                               <li><b>Reply URL (ACS):</b> <code className="text-text-main font-mono">{samlAcsUrl}</code></li>
                               <li>Download <b>Federation Metadata XML</b> and import or copy X.509 Certificate.</li>
                             </ol>
@@ -1134,7 +1288,7 @@ export default function ProfilePage() {
                             <ol className="list-decimal pl-4 text-text-muted space-y-1">
                               <li>Applications → <b>Create App Integration</b> → Select <b>SAML 2.0</b>.</li>
                               <li><b>Single Sign-On URL:</b> <code className="text-text-main font-mono">{samlAcsUrl}</code></li>
-                              <li><b>Audience URI (SP Entity ID):</b> <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:44router:sp"}</code></li>
+                              <li><b>Audience URI (SP Entity ID):</b> <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:9router:sp"}</code></li>
                               <li>Name ID format: <i>EmailAddress</i>.</li>
                               <li>Download Identity Provider metadata XML or copy the X.509 cert.</li>
                             </ol>
@@ -1146,7 +1300,7 @@ export default function ProfilePage() {
                             </p>
                             <ol className="list-decimal pl-4 text-text-muted space-y-1">
                               <li>Clients → <b>Create client</b> → Select <b>SAML</b>.</li>
-                              <li><b>Client ID:</b> <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:44router:sp"}</code></li>
+                              <li><b>Client ID:</b> <code className="text-text-main font-mono">{samlForm.samlIssuer || "urn:9router:sp"}</code></li>
                               <li><b>Master SAML Processing URL:</b> <code className="text-text-main font-mono">{samlAcsUrl}</code></li>
                               <li>Export SAML Descriptor XML or copy IDP Certificate PEM.</li>
                             </ol>
@@ -1157,7 +1311,7 @@ export default function ProfilePage() {
                   </div>
 
                   {/* Quick Import Card */}
-                  <div className="p-3 rounded-lg border border-dashed border-primary/40 bg-primary/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="p-3 rounded-lg border border-dashed border-brand-500/40 bg-brand-500/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <p className="font-medium text-sm text-text-main">1-Click IdP Metadata XML Import</p>
                       <p className="text-xs text-text-muted">Auto-fill SSO URL, Issuer & Cert from XML metadata</p>
@@ -1194,7 +1348,7 @@ export default function ProfilePage() {
                     <div className="flex flex-col gap-2">
                       <label className="font-medium text-sm sm:text-base">SP Entity ID / Audience (samlIssuer)</label>
                       <Input
-                        placeholder="urn:44router:sp"
+                        placeholder="urn:9router:sp"
                         value={samlForm.samlIssuer}
                         onChange={(e) => updateSamlForm("samlIssuer", e.target.value)}
                         disabled={loading || samlLoading}
@@ -1293,7 +1447,7 @@ export default function ProfilePage() {
                         href={samlMetadataUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        download="44router-sp-metadata.xml"
+                        download="9router-sp-metadata.xml"
                         className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                       >
                         <span className="material-symbols-outlined text-[16px]">download</span>
@@ -1342,7 +1496,7 @@ export default function ProfilePage() {
                     <div className="flex flex-col gap-2">
                       <label className="font-medium text-sm sm:text-base">Issuer URL</label>
                       <Input
-                        placeholder="https://auth.example.com/application/o/44router/"
+                        placeholder="https://auth.example.com/application/o/9router/"
                         value={oidcForm.oidcIssuerUrl}
                         onChange={(e) => updateOidcForm("oidcIssuerUrl", e.target.value)}
                         disabled={loading || oidcLoading}
@@ -1352,7 +1506,7 @@ export default function ProfilePage() {
                     <div className="flex flex-col gap-2">
                       <label className="font-medium text-sm sm:text-base">Client ID</label>
                       <Input
-                        placeholder="44router-dashboard"
+                        placeholder="9router-dashboard"
                         value={oidcForm.oidcClientId}
                         onChange={(e) => updateOidcForm("oidcClientId", e.target.value)}
                         disabled={loading || oidcLoading}

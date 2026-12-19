@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { restrictToVerticalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
-import { Card, Button, Modal, Input, CardSkeleton, ModelSelectModal, ConfirmModal, CapacityBadges, Select, Toggle } from "@/shared/components";
+import { Card, Button, Modal, Input, CardSkeleton, ModelSelectModal, ConfirmModal, CapacityBadges, Select, Toggle, Badge, SmartPolicyModal } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import { aggregateComboCapabilities } from "open-sse/providers/capabilities.js";
-import { probeModel, mapWithConcurrency, PROBE_CONCURRENCY, formatLatency } from "@/shared/utils/modelSpeed";
+import { resolveProviderId, AI_PROVIDERS } from "@/shared/constants/providers";
+import { translate } from "@/i18n/runtime";
 
 // Validate combo name: only a-z, A-Z, 0-9, -, _
 const VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/;
@@ -50,8 +51,21 @@ function normalizeCapEntry(entry) {
 const STRATEGY_OPTIONS = [
   { value: "fallback", label: "Fallback — try in order" },
   { value: "round-robin", label: "Round Robin — rotate" },
+  { value: "smart", label: "Smart Router — System One" },
   { value: "fusion", label: "Fusion — panel + judge" },
 ];
+
+function getPolicyBadgeLabel(strategy = {}) {
+  const policy = strategy.smartPolicy || (strategy.sessionSticky === false ? "per-turn" : "smart");
+  if (policy === "strict") return "Strict Lock";
+  if (policy === "per-turn") return "Per-Turn";
+  if (policy === "custom") {
+    const raw = strategy.confidenceThreshold;
+    const pct = Math.round((raw || 0.8) * (raw && raw <= 1 ? 100 : 1));
+    return `${translate("Custom")} (≥${pct || 80}%)`;
+  }
+  return "Smart (≥80%)";
+}
 
 export default function CombosPage() {
   const [combos, setCombos] = useState([]);
@@ -66,8 +80,7 @@ export default function CombosPage() {
   const [presetLoading, setPresetLoading] = useState(null); // "cursor" | "claude" | null
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
-  // comboId -> { running: bool, results: { [model]: { ok, latencyMs, error } } }
-  const [probeState, setProbeState] = useState({});
+  const [searchQuery, setSearchQuery] = useState("");
   const { copied, copy } = useCopyToClipboard();
 
   useEffect(() => {
@@ -81,8 +94,21 @@ export default function CombosPage() {
   }, [combos]);
 
   const selectedCombos = combos.filter((c) => selectedIds.includes(c.id));
-  const allSelected = combos.length > 0 && selectedIds.length === combos.length;
   const someSelected = selectedIds.length > 0;
+
+  // Case-insensitive search over the combo name and its model ids, so both
+  // "deepseek" and "deepseek-v4.1-flash" find the right rows.
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredCombos = normalizedQuery
+    ? combos.filter((c) => {
+        if (String(c.name || "").toLowerCase().includes(normalizedQuery)) return true;
+        return (c.models || []).some((m) => String(m).toLowerCase().includes(normalizedQuery));
+      })
+    : combos;
+
+  // Select-all follows the search: with a query active it must only reach the
+  // rows on screen, otherwise the bulk Delete would take out hidden combos.
+  const allSelected = filteredCombos.length > 0 && filteredCombos.every((c) => selectedIds.includes(c.id));
 
   const toggleSelect = (id) => {
     setSelectedIds((prev) => (
@@ -91,7 +117,7 @@ export default function CombosPage() {
   };
 
   const toggleSelectAll = () => {
-    setSelectedIds(allSelected ? [] : combos.map((c) => c.id));
+    setSelectedIds(allSelected ? [] : filteredCombos.map((c) => c.id));
   };
 
   const clearSelection = () => setSelectedIds([]);
@@ -211,7 +237,7 @@ export default function CombosPage() {
         setShowCreateModal(false);
       } else {
         const err = await res.json();
-        alert(err.error || "Failed to create combo");
+        alert(err.error || translate("Failed to create combo"));
       }
     } catch (error) {
       console.log("Error creating combo:", error);
@@ -230,7 +256,7 @@ export default function CombosPage() {
         setEditingCombo(null);
       } else {
         const err = await res.json();
-        alert(err.error || "Failed to update combo");
+        alert(err.error || translate("Failed to update combo"));
       }
     } catch (error) {
       console.log("Error updating combo:", error);
@@ -256,7 +282,7 @@ export default function CombosPage() {
     const combo = combos.find((c) => c.id === id);
     setConfirmState({
       title: "Delete Combo",
-      message: combo ? `Delete combo "${combo.name}"?` : "Delete this combo?",
+      message: combo ? `${translate("Delete combo")} "${combo.name}"?` : translate("Delete this combo?"),
       onConfirm: async () => {
         setConfirmState((prev) => prev ? { ...prev, loading: true } : null);
         try {
@@ -282,7 +308,7 @@ export default function CombosPage() {
     const count = selectedCombos.length;
     setConfirmState({
       title: "Delete Selected Combos",
-      message: `Delete ${count} selected combo${count === 1 ? "" : "s"}? This cannot be undone.`,
+      message: `${translate("Delete")} ${count} ${translate(count === 1 ? "selected combo" : "selected combos")}? ${translate("This cannot be undone.")}`,
       confirmText: "Delete",
       variant: "danger",
       onConfirm: async () => {
@@ -299,10 +325,10 @@ export default function CombosPage() {
           setCombos((prev) => prev.filter((c) => !ids.includes(c.id)));
           clearSelection();
           setConfirmState(null);
-          if (failed > 0) alert(`Deleted with ${failed} failure${failed === 1 ? "" : "s"}.`);
+          if (failed > 0) alert(`${translate("Deleted with")} ${failed} ${translate(failed === 1 ? "failure" : "failures")}.`);
         } catch (error) {
           console.log("Error bulk deleting combos:", error);
-          alert("Failed to delete selected combos");
+          alert(translate("Failed to delete selected combos"));
           setConfirmState((prev) => prev ? { ...prev, loading: false } : null);
         } finally {
           setBulkBusy(false);
@@ -348,144 +374,10 @@ export default function CombosPage() {
       await persistComboStrategies(updated);
     } catch (error) {
       console.log("Error bulk updating combo strategy:", error);
-      alert("Failed to update strategy for selected combos");
+      alert(translate("Failed to update strategy for selected combos"));
     } finally {
       setBulkBusy(false);
     }
-  };
-
-  // Probe every member of a combo. Dead members are dropped so fallback and
-  // round-robin stop wasting a seat on a model that never answers.
-  const handleTestCombo = async (combo) => {
-    const ids = combo.models || [];
-    if (ids.length === 0 || probeState[combo.id]?.running) return;
-
-    setProbeState((prev) => ({ ...prev, [combo.id]: { running: true, results: {} } }));
-    const pings = await mapWithConcurrency(ids, PROBE_CONCURRENCY, (model) => probeModel(model, "llm"));
-    const results = {};
-    ids.forEach((model, i) => { results[model] = pings[i]; });
-    setProbeState((prev) => ({ ...prev, [combo.id]: { running: false, results } }));
-
-    const dead = ids.filter((model) => !results[model].ok);
-    if (dead.length === 0) {
-      alert(`All ${ids.length} models in "${combo.name}" answered.`);
-      return;
-    }
-
-    const survivors = ids.filter((model) => results[model].ok);
-    const preview = dead.slice(0, 5).map((m) => `- ${m}\n    ${results[m].error || "unreachable"}`).join("\n");
-    const more = dead.length > 5 ? `\n...and ${dead.length - 5} more` : "";
-
-    setConfirmState({
-      title: "Remove Dead Models",
-      message: `${dead.length} of ${ids.length} models did not answer:\n\n${preview}${more}\n\n${
-        survivors.length === 0
-          ? "Removing them would leave the combo empty, which is not allowed. Nothing will be deleted."
-          : `Remove them and keep ${survivors.length} working model${survivors.length === 1 ? "" : "s"}?`
-      }`,
-      confirmText: survivors.length === 0 ? "Close" : `Remove ${dead.length}`,
-      variant: survivors.length === 0 ? "primary" : "danger",
-      onConfirm: async () => {
-        if (survivors.length === 0) { setConfirmState(null); return; }
-        setConfirmState((prev) => (prev ? { ...prev, loading: true } : null));
-        try {
-          const res = await fetch(`/api/combos/${combo.id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ models: survivors }),
-          });
-          if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            alert(err.error || "Failed to remove dead models");
-            setConfirmState((prev) => (prev ? { ...prev, loading: false } : null));
-            return;
-          }
-          setCombos((prev) => prev.map((c) => (c.id === combo.id ? { ...c, models: survivors } : c)));
-          setProbeState((prev) => {
-            const entry = prev[combo.id];
-            if (!entry) return prev;
-            return {
-              ...prev,
-              [combo.id]: {
-                running: false,
-                results: Object.fromEntries(survivors.map((m) => [m, entry.results[m]])),
-              },
-            };
-          });
-          setConfirmState(null);
-        } catch (error) {
-          console.log("Error removing dead models:", error);
-          alert("Failed to remove dead models");
-          setConfirmState((prev) => (prev ? { ...prev, loading: false } : null));
-        }
-      },
-    });
-  };
-
-  // Bulk: probe every selected combo, drop each one's dead members.
-  const handleBulkTest = async () => {
-    if (selectedCombos.length === 0) return;
-
-    const previews = await mapWithConcurrency(selectedCombos, PROBE_CONCURRENCY, async (combo) => {
-      const ids = combo.models || [];
-      if (ids.length === 0) return { combo, dead: [], survivors: [] };
-      const pings = await mapWithConcurrency(ids, PROBE_CONCURRENCY, (model) => probeModel(model, "llm"));
-      const results = {};
-      ids.forEach((model, i) => { results[model] = pings[i]; });
-      setProbeState((prev) => ({ ...prev, [combo.id]: { running: false, results } }));
-      return {
-        combo,
-        dead: ids.filter((model) => !results[model].ok),
-        survivors: ids.filter((model) => results[model].ok),
-      };
-    });
-
-    const withDead = previews.filter((p) => p.dead.length > 0);
-    if (withDead.length === 0) {
-      alert(`All models answered in ${selectedCombos.length} combo${selectedCombos.length === 1 ? "" : "s"}.`);
-      return;
-    }
-
-    const lines = withDead
-      .map((p) => `${p.combo.name}: remove ${p.dead.length}/${(p.combo.models || []).length}`)
-      .join("\n");
-    const removable = withDead.filter((p) => p.survivors.length > 0);
-    const skipped = withDead.length - removable.length;
-
-    setConfirmState({
-      title: "Remove Dead Models",
-      message: `${lines}\n\n${
-        removable.length === 0
-          ? "Every affected combo would be left empty, so nothing will be deleted."
-          : `Remove dead models from ${removable.length} combo${removable.length === 1 ? "" : "s"}?${skipped > 0 ? ` (${skipped} skipped, would become empty)` : ""}`
-      }`,
-      confirmText: removable.length === 0 ? "Close" : "Remove",
-      variant: removable.length === 0 ? "primary" : "danger",
-      onConfirm: async () => {
-        if (removable.length === 0) { setConfirmState(null); return; }
-        setConfirmState((prev) => (prev ? { ...prev, loading: true } : null));
-        setBulkBusy(true);
-        try {
-          const results = await Promise.all(removable.map((p) => fetch(`/api/combos/${p.combo.id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ models: p.survivors }),
-          })));
-          const failed = results.filter((r) => !r.ok).length;
-          const patched = new Map(removable.map((p) => [p.combo.id, p.survivors]));
-          setCombos((prev) => prev.map((c) => (patched.has(c.id) ? { ...c, models: patched.get(c.id) } : c)));
-          clearSelection();
-          setConfirmState(null);
-          if (failed > 0) alert(`Removed with ${failed} failure${failed === 1 ? "" : "s"}.`);
-        } catch (error) {
-          console.log("Error removing dead models:", error);
-          alert("Failed to remove dead models");
-          setConfirmState((prev) => (prev ? { ...prev, loading: false } : null));
-        } finally {
-          setBulkBusy(false);
-        }
-      },
-    });
   };
 
   if (loading) {
@@ -500,23 +392,55 @@ export default function CombosPage() {
   return (
     <div className="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-sm text-text-muted mt-1">
-            Group models under one name, then pick a strategy per combo:
+          <p className="text-sm text-text-muted">
+            Group models under one name, then pick a strategy per combo.
           </p>
-          <ul className="text-sm text-text-muted mt-2 flex flex-col gap-1">
-            <li><span className="font-medium text-text-main">Fallback</span> — tries models in order (next on failure)</li>
-            <li><span className="font-medium text-text-main">Round Robin</span> — rotates models across requests to spread load</li>
-            <li><span className="font-medium text-text-main">Fusion</span> — queries all models in parallel, then a judge synthesizes one answer. Best quality, but costs the most: every request bills all panel models + the judge (N+1 calls)</li>
-          </ul>
+          <details className="relative mt-2">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-full px-2 py-1 text-xs text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main marker:content-none">
+              <span className="material-symbols-outlined text-[14px]">info</span>
+              Strategy guide
+            </summary>
+            <div className="absolute left-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-[14px] border border-border bg-surface p-3 text-xs leading-relaxed shadow-[var(--lg-shadow)]">
+              <dl className="flex flex-col gap-2 text-text-muted">
+                <div><dt className="font-semibold text-text-main">Fallback</dt><dd>Tries models in order; next on failure.</dd></div>
+                <div><dt className="font-semibold text-text-main">Round Robin</dt><dd>Rotates models across requests.</dd></div>
+                <div><dt className="font-semibold text-text-main">Smart Router</dt><dd>Picks the best model first; Smart Switch, Strict Lock and Per-Turn preserve cache.</dd></div>
+                <div><dt className="font-semibold text-text-main">Fusion</dt><dd>All models in parallel plus a judge; best quality, highest cost.</dd></div>
+              </dl>
+            </div>
+          </details>
           <p className="hidden text-xs text-text-muted mt-3 max-w-2xl">
-            <span className="font-medium text-text-main">Cursor / Claude Default</span> create combos named exactly like those clients&apos; model IDs (e.g. <code className="font-mono">composer-2.5</code>, <code className="font-mono">opus</code>), seeded with the matching <code className="font-mono">cu/…</code> or <code className="font-mono">cc/…</code> route so traffic can hit 44router without the prefix.
+            <span className="font-medium text-text-main">Cursor / Claude Default</span> create combos named exactly like those clients&apos; model IDs (e.g. <code className="font-mono">composer-2.5</code>, <code className="font-mono">opus</code>), seeded with the matching <code className="font-mono">cu/…</code> or <code className="font-mono">cc/…</code> route so traffic can hit 9router without the prefix.
             {" "}Note: Cursor IDE itself often blocks built-in Composer / Grok from Override OpenAI Base URL (&quot;model does not support custom API&quot;); add them via Cursor&apos;s <span className="font-medium text-text-main">Add Custom Model</span> using the combo name, or pick a model Cursor allows through the custom endpoint.
           </p>
         </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-stretch">
-          <Button icon="add" onClick={() => setShowCreateModal(true)} className="w-full sm:w-auto whitespace-nowrap">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <div className="relative w-full sm:w-64">
+            <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-text-muted">
+              search
+            </span>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search combos…"
+              aria-label="Search combos"
+              className="h-9 w-full rounded-full pl-9 pr-9 text-sm text-text-main lg-inset transition-all duration-150 ease-out placeholder:text-text-muted/70 focus:border-brand-500/40 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-text-muted transition-colors hover:text-text-main"
+              >
+                <span className="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            )}
+          </div>
+          <Button icon="add" onClick={() => setShowCreateModal(true)} className="w-full sm:w-64 whitespace-nowrap">
             Create Combo
           </Button>
           <div className="hidden">
@@ -575,13 +499,20 @@ export default function CombosPage() {
                 className="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary"
               />
               <span>
-                {someSelected
-                  ? `${selectedIds.length} selected`
-                  : `Select all (${combos.length})`}
+                {someSelected ? (
+                  <>{selectedIds.length} {translate("selected")}</>
+                ) : (
+                  <>{translate("Select all")} ({filteredCombos.length})</>
+                )}
               </span>
             </label>
 
             <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {normalizedQuery && (
+                <span className="text-xs text-text-muted">
+                  {translate("Showing")} {filteredCombos.length}/{combos.length}
+                </span>
+              )}
               {someSelected && (
                 <>
                   <div className="w-full min-w-[160px] sm:w-[200px]">
@@ -599,16 +530,6 @@ export default function CombosPage() {
                   </div>
                   <Button
                     size="sm"
-                    variant="secondary"
-                    icon="science"
-                    disabled={bulkBusy}
-                    onClick={handleBulkTest}
-                    className="whitespace-nowrap"
-                  >
-                    Test Selected
-                  </Button>
-                  <Button
-                    size="sm"
                     variant="danger"
                     icon="delete"
                     disabled={bulkBusy}
@@ -616,7 +537,7 @@ export default function CombosPage() {
                     onClick={handleBulkDelete}
                     className="whitespace-nowrap"
                   >
-                    Delete ({selectedIds.length})
+                    {translate("Delete")} ({selectedIds.length})
                   </Button>
                   <Button
                     size="sm"
@@ -634,7 +555,20 @@ export default function CombosPage() {
           <div className="flex flex-col gap-3">
             {(() => {
               const comboByName = Object.fromEntries(combos.map((c) => [c.name, c.models]));
-              return combos.map((combo) => (
+              if (filteredCombos.length === 0) {
+                return (
+                  <Card>
+                    <div className="text-center py-10">
+                      <p className="text-text-main font-medium mb-1">{translate("No combos match")} “{searchQuery.trim()}”</p>
+                      <p className="text-sm text-text-muted mb-4">{translate("Try a shorter query, or clear the search to see all")} {combos.length} {translate("combos.")}</p>
+                      <Button variant="secondary" onClick={() => setSearchQuery("")}>
+                        Clear search
+                      </Button>
+                    </div>
+                  </Card>
+                );
+              }
+              return filteredCombos.map((combo) => (
                 <ComboCard
                   key={combo.id}
                   combo={combo}
@@ -649,8 +583,6 @@ export default function CombosPage() {
                   onSetStrategy={(patch) => handleSetComboStrategy(combo.name, patch)}
                   selected={selectedIds.includes(combo.id)}
                   onToggleSelect={() => toggleSelect(combo.id)}
-                  probe={probeState[combo.id]}
-                  onTest={() => handleTestCombo(combo)}
                 />
               ));
             })()}
@@ -712,11 +644,37 @@ const fmtK = (n) => {
   return `${Math.round(n / 1000)}k`;
 };
 
-function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], copied, onCopy, onEdit, onDelete, strategy = {}, onSetStrategy, selected = false, onToggleSelect, probe, onTest }) {
+function getRouterModelStatus(routerModel, activeProviders) {
+  const effectiveModel = (typeof routerModel === "string" && routerModel.trim())
+    ? routerModel.trim()
+    : "oc/jev-1.13-free";
+  const slashIdx = effectiveModel.indexOf("/");
+  const prefix = slashIdx !== -1 ? effectiveModel.slice(0, slashIdx) : effectiveModel;
+  const providerId = resolveProviderId(prefix);
+  const providerDef = AI_PROVIDERS[providerId];
+  const isNoAuth = !!providerDef?.noAuth;
+
+  if (isNoAuth) {
+    return { ready: true, label: "Ready (Free)", providerId };
+  }
+
+  const isConnected = (activeProviders || []).some((c) => c.provider === providerId && c.isActive !== false);
+  if (isConnected) {
+    return { ready: true, label: "Connected", providerId };
+  }
+
+  return { ready: false, label: "Not configured", providerId };
+}
+
+function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], copied, onCopy, onEdit, onDelete, strategy = {}, onSetStrategy, selected = false, onToggleSelect }) {
   const [showJudgeSelect, setShowJudgeSelect] = useState(false);
+  const [showRouterSelect, setShowRouterSelect] = useState(false);
+  const [showPolicyModal, setShowPolicyModal] = useState(false);
   const current = strategy.fallbackStrategy || "fallback";
   const judge = strategy.judgeModel || "";
+  const routerModel = strategy.routerModel || "";
   const isFusion = current === "fusion";
+  const isSmart = current === "smart";
   // The synced catalog is server-only, so resolving here would fall back to the
   // generic patterns and under-report the limits. getCaps carries the server's
   // answer for /api/models.
@@ -733,7 +691,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
               onChange={onToggleSelect}
               onClick={(e) => e.stopPropagation()}
               className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-              aria-label={`Select ${combo.name}`}
+              aria-label={`${translate("Select")} ${combo.name}`}
             />
           </label>
           <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
@@ -753,28 +711,11 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
                         ? aggregateComboCapabilities(comboByName[model], comboByName, getCaps)
                         : getCaps?.(model)
                     } />
-                    {probe?.results?.[model] && (
-                      <span
-                        className="rounded px-1 py-0.5 text-[10px] font-sans"
-                        title={probe.results[model].ok ? "Answered" : (probe.results[model].error || "Unreachable")}
-                        style={{
-                          color: probe.results[model].ok ? "#22c55e" : "#ef4444",
-                          background: probe.results[model].ok ? "rgba(34,197,94,0.12)" : "rgba(239,68,68,0.12)",
-                        }}
-                      >
-                        {probe.results[model].ok ? formatLatency(probe.results[model].latencyMs) : "fail"}
-                      </span>
-                    )}
                   </code>
                 ))
               )}
               {combo.models.length > 3 && (
-                <span className="text-[10px] text-text-muted">+{combo.models.length - 3} more</span>
-              )}
-              {probe && !probe.running && Object.keys(probe.results).length > 0 && (
-                <span className="text-[10px] text-text-muted">
-                  {Object.values(probe.results).filter((r) => r.ok).length}/{Object.keys(probe.results).length} ok
-                </span>
+                <span className="text-[10px] text-text-muted">+{combo.models.length - 3} {translate("more")}</span>
               )}
             </div>
             {comboCaps && (
@@ -794,7 +735,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
                   title="Pick the model that fuses panel answers"
                 >
                   <span className="material-symbols-outlined text-[13px]">gavel</span>
-                  <span className="truncate">{judge || `Auto — ${combo.models[0] || "first model"}`}</span>
+                  <span className="truncate">{judge || `${translate("Auto")} — ${combo.models[0] || translate("first model")}`}</span>
                 </button>
                 {judge && (
                   <button
@@ -807,6 +748,55 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
                 )}
               </div>
             )}
+            {/* Smart: System One router picker and policy modal trigger */}
+            {isSmart && (() => {
+              const routerStatus = getRouterModelStatus(routerModel, activeProviders);
+              const policyLabel = getPolicyBadgeLabel(strategy);
+              return (
+                <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-text-muted">Router</span>
+                  <button
+                    onClick={() => setShowRouterSelect(true)}
+                    className="inline-flex max-w-full items-center gap-1 rounded border border-dashed border-primary/40 px-1.5 py-0.5 font-mono text-[11px] text-primary hover:border-primary hover:bg-primary/5 transition-colors"
+                    title="Pick the System One model that decides model routing"
+                  >
+                    <span className="material-symbols-outlined text-[13px]">psychology</span>
+                    <span className="truncate">{routerModel || `${translate("Auto")} — oc/jev-1.13-free`}</span>
+                  </button>
+                  {routerStatus.ready ? (
+                    <Badge variant="success" size="sm" dot>{routerStatus.label}</Badge>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <Badge variant="error" size="sm" dot>{routerStatus.label}</Badge>
+                      <Link
+                        href={`/dashboard/media-providers/systemone/${routerStatus.providerId}`}
+                        className="text-[10px] text-primary hover:underline font-medium"
+                        title="Configure in Media Providers"
+                      >
+                        Configure
+                      </Link>
+                    </span>
+                  )}
+                  <button
+                    onClick={() => setShowPolicyModal(true)}
+                    className="inline-flex items-center gap-1 rounded border border-border/70 bg-black/[0.02] dark:bg-white/[0.02] px-2 py-0.5 text-[11px] text-text-main hover:border-primary/50 hover:bg-primary/5 transition-colors"
+                    title="Configure routing policy and prompt cache retention"
+                  >
+                    <span className="material-symbols-outlined text-[13px] text-text-muted">tune</span>
+                    <span className="font-medium">{policyLabel}</span>
+                  </button>
+                  {routerModel && (
+                    <button
+                      onClick={() => onSetStrategy({ routerModel: "" })}
+                      className="p-0.5 rounded text-text-muted hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                      title="Reset router to Auto"
+                    >
+                      <span className="material-symbols-outlined text-[13px]">close</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -822,18 +812,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
             />
           </div>
 
-          <div className="grid grid-cols-4 gap-1 sm:flex">
-            <button
-              onClick={(e) => { e.stopPropagation(); onTest?.(); }}
-              disabled={probe?.running || combo.models.length === 0}
-              className="flex flex-col items-center rounded px-2 py-1 text-text-muted transition-colors hover:bg-black/5 hover:text-primary disabled:opacity-40 disabled:pointer-events-none dark:hover:bg-white/5"
-              title="Test all models in this combo"
-            >
-              <span className="material-symbols-outlined text-[18px]" style={probe?.running ? { animation: "spin 1s linear infinite" } : undefined}>
-                {probe?.running ? "progress_activity" : "science"}
-              </span>
-              <span className="text-[10px] leading-tight">{probe?.running ? "Testing" : "Test"}</span>
-            </button>
+          <div className="grid grid-cols-3 gap-1 sm:flex">
             <button
               onClick={(e) => { e.stopPropagation(); onCopy(combo.name, `combo-${combo.id}`); }}
               className="flex flex-col items-center rounded px-2 py-1 text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
@@ -874,6 +853,32 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
           title="Select Judge Model"
           addedModelValues={judge ? [judge] : []}
           closeOnSelect={true}
+        />
+      )}
+
+      {/* System One Router model picker (single-select from systemone kind) */}
+      {showRouterSelect && (
+        <ModelSelectModal
+          isOpen={showRouterSelect}
+          onClose={() => setShowRouterSelect(false)}
+          onSelect={(m) => { onSetStrategy({ routerModel: m?.value || "" }); setShowRouterSelect(false); }}
+          activeProviders={activeProviders}
+          title="Select System One Router Model"
+          kindFilter="systemone"
+          addedModelValues={routerModel ? [routerModel] : []}
+          closeOnSelect={true}
+        />
+      )}
+
+      {/* Smart Router Policy Settings Modal */}
+      {showPolicyModal && (
+        <SmartPolicyModal
+          isOpen={showPolicyModal}
+          onClose={() => setShowPolicyModal(false)}
+          comboName={combo.name}
+          currentPolicy={strategy.smartPolicy || (strategy.sessionSticky === false ? "per-turn" : "smart")}
+          currentThreshold={strategy.confidenceThreshold ?? 80}
+          onSave={onSetStrategy}
         />
       )}
     </Card>
@@ -946,7 +951,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
           <Toggle
             checked={enabled}
             onChange={(v) => patch({ enabled: v })}
-            aria-label={`Enable ${cap.label} adapter`}
+            aria-label={`${translate("Enable")} ${cap.label} ${translate("adapter")}`}
           />
           <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
             <span className="material-symbols-outlined text-primary text-[18px]">{cap.icon}</span>
@@ -976,7 +981,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
             size="sm"
             onClick={() => setShowModelSelect(true)}
             disabled={!enabled}
-            title={`Add ${cap.label} model`}
+            title={`${translate("Add")} ${cap.label} ${translate("model")}`}
           >
             Add Model
           </Button>
@@ -986,7 +991,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
       {/* Model pool list/table */}
       {models.length === 0 ? (
         <div className="mt-3 py-2 text-center text-xs text-text-muted italic">
-          No models in pool (will fallback to {DEFAULT_FALLBACK_MODEL})
+          {translate("No models in pool (will fallback to")} {DEFAULT_FALLBACK_MODEL})
         </div>
       ) : (
         <div className="mt-3 overflow-hidden rounded-lg border border-border/50">
@@ -1010,7 +1015,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
                       <span className="truncate">{model}</span>
                       <CapacityBadges caps={getCaps?.(model)} />
                       {model === DEFAULT_FALLBACK_MODEL && (
-                        <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 font-sans text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                        <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 font-sans text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
                           free default
                         </span>
                       )}
@@ -1186,18 +1191,11 @@ function ModelItem({ id, index, model, isFirst, isLast, onEdit, onMoveUp, onMove
 function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindFilter = null }) {
   // Initialize state with combo values - key prop on parent handles reset on remount
   const [name, setName] = useState(combo?.name || "");
-  const [persona, setPersona] = useState(combo?.persona || "");
   const [models, setModels] = useState(combo?.models || []);
   const [showModelSelect, setShowModelSelect] = useState(false);
   const [saving, setSaving] = useState(false);
   const [nameError, setNameError] = useState("");
   const [modelAliases, setModelAliases] = useState({});
-  const [testInput, setTestInput] = useState("");
-  const [testReply, setTestReply] = useState("");
-  const [testSending, setTestSending] = useState(false);
-  const [testError, setTestError] = useState("");
-  const [testMs, setTestMs] = useState(null);
-  const testAbortRef = useRef(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -1232,8 +1230,6 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
   useEffect(() => {
     if (isOpen) fetchModalData();
   }, [isOpen]);
-
-  useEffect(() => () => { testAbortRef.current?.abort(); }, []);
 
   const validateName = (value) => {
     if (!value.trim()) {
@@ -1286,92 +1282,8 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
   const handleSave = async () => {
     if (!validateName(name)) return;
     setSaving(true);
-    await onSave({ name: name.trim(), models, persona: persona.trim() || null });
+    await onSave({ name: name.trim(), models });
     setSaving(false);
-  };
-
-  const stopTest = () => {
-    testAbortRef.current?.abort();
-    testAbortRef.current = null;
-    setTestSending(false);
-  };
-
-  const sendTest = async () => {
-    if (testSending || !testInput.trim() || !combo) return;
-    const t0 = Date.now();
-    try {
-      setTestReply("");
-      setTestError("");
-      setTestMs(null);
-      setTestSending(true);
-      testAbortRef.current = new AbortController();
-
-      const res = await fetch("/api/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ model: combo.name, messages: [{ role: "user", content: testInput }], stream: true }),
-        signal: testAbortRef.current.signal,
-      });
-
-      if (!res.ok) {
-        const detail = await res.json().then((d) => d?.error?.message || d?.error || d?.message).catch(() => null) || await res.text().catch(() => "");
-        setTestError(`HTTP ${res.status}: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
-        setTestSending(false);
-        return;
-      }
-
-      const ctype = res.headers.get("content-type") || "";
-      if (!ctype.includes("text/event-stream")) {
-        const data = await res.json().catch(() => ({}));
-        const msg = data?.choices?.[0]?.message;
-        const text = msg?.content || msg?.reasoning_content || data?.output_text || "";
-        setTestReply(typeof text === "string" ? text : "");
-        setTestMs(Date.now() - t0);
-        setTestSending(false);
-        return;
-      }
-
-      const reader = res.body?.getReader();
-      if (!reader) {
-        setTestError("No response stream");
-        setTestSending(false);
-        return;
-      }
-
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let acc = "";
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split(/\r?\n/);
-        buffer = lines.pop() || "";
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith("data:")) continue;
-          const payload = trimmed.slice(5).trim();
-          if (!payload || payload === "[DONE]") continue;
-          try {
-            const chunk = JSON.parse(payload);
-            const delta = chunk.choices?.[0]?.delta;
-            const text = delta?.content || delta?.reasoning_content || chunk.choices?.[0]?.message?.content || "";
-            if (!text) continue;
-            acc += text;
-            setTestReply(acc);
-          } catch {
-            // ignore malformed chunk
-          }
-        }
-      }
-    } catch (err) {
-      if (err?.name !== "AbortError") setTestError(err?.message || "Request failed");
-    } finally {
-      setTestSending(false);
-      setTestMs(Date.now() - t0);
-      testAbortRef.current = null;
-    }
   };
 
   const isEdit = !!combo;
@@ -1443,91 +1355,6 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
               Add Model
             </button>
           </div>
-
-          {/* Persona (SOUL.md / AGENT.md) — per-combo system prompt */}
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label className="text-sm font-medium">Persona</label>
-              {/** Client-side file read; the text is stored, never a path. */}
-              <label className="cursor-pointer text-[11px] text-primary hover:underline">
-                Load .md
-                <input
-                  type="file"
-                  accept=".md,.markdown,.txt,text/markdown,text/plain"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (file) setPersona(await file.text());
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-            </div>
-            <textarea
-              value={persona}
-              onChange={(e) => setPersona(e.target.value)}
-              rows={4}
-              placeholder="You are… (appended to the system message for every request through this combo)"
-              className="w-full resize-y rounded-lg border border-black/10 bg-transparent px-3 py-2 font-mono text-xs outline-none focus:border-primary/50 dark:border-white/10"
-            />
-            <p className="mt-0.5 text-[10px] text-text-muted">
-              Injected into the system message right before dispatch. {persona.trim().length} chars
-            </p>
-          </div>
-
-          {/* Test Persona */}
-          {combo ? (
-            <div className="rounded-lg border border-black/10 dark:border-white/10 p-3">
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label className="text-sm font-medium">Test Persona</label>
-                <span className="font-mono text-[10px] text-text-muted">{combo.name}</span>
-              </div>
-              {name !== combo.name || (persona.trim() || null) !== (combo.persona || null) ? (
-                <p className="mb-1.5 text-[10px] text-amber-500">
-                  Unsaved changes — the saved persona will be tested. Save first to test your edits.
-                </p>
-              ) : null}
-              <textarea
-                value={testInput}
-                onChange={(e) => setTestInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    sendTest();
-                  }
-                }}
-                rows={2}
-                placeholder="Ask the combo something… (Enter to send, Shift+Enter for newline)"
-                className="w-full resize-y rounded-lg border border-black/10 bg-transparent px-3 py-2 font-mono text-xs outline-none focus:border-primary/50 dark:border-white/10"
-              />
-              <div className="mt-2 flex items-center gap-2">
-                {testSending ? (
-                  <Button onClick={stopTest} variant="secondary" size="sm">
-                    Stop
-                  </Button>
-                ) : (
-                  <Button onClick={sendTest} size="sm" disabled={!testInput.trim()}>
-                    Send
-                  </Button>
-                )}
-              </div>
-              {testReply || testError || testMs != null ? (
-                <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-black/10 dark:border-white/10 bg-black/[0.01] dark:bg-white/[0.01] p-2 text-xs">
-                  {testError ? (
-                    <p className="font-mono text-red-500 whitespace-pre-wrap break-words">{testError}</p>
-                  ) : (
-                    <p className="font-mono whitespace-pre-wrap break-words">{testReply}</p>
-                  )}
-                  <p className="mt-1 text-[10px] text-text-muted">
-                    {testMs != null ? `${(testMs / 1000).toFixed(1)}s` : ""}
-                    {testSending ? " streaming…" : ""}
-                  </p>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <p className="text-[10px] text-text-muted">Test the persona after saving the combo.</p>
-          )}
 
           {/* Actions */}
           <div className="flex flex-col gap-2 pt-1 sm:flex-row">

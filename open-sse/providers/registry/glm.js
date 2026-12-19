@@ -2,6 +2,7 @@ import { CLAUDE_API_HEADERS } from "../shared.js";
 
 export default {
   id: "glm",
+  hidden: true,
   priority: 140,
   alias: "glm",
   display: {
@@ -63,6 +64,7 @@ export default {
     },
   ],
   models: [
+    { id: "glm-5.4", name: "GLM 5.4" },
     { id: "glm-5.3", name: "GLM 5.3" },
     { id: "glm-5.3-flash", name: "GLM 5.3 Flash (Vision)" },
     { id: "glm-5.2", name: "GLM 5.2" },

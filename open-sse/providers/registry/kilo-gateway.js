@@ -1,5 +1,6 @@
 export default {
   id: "kilo-gateway",
+  hidden: true,
   alias: "kgw",
   aliases: [
     "kilo-gateway",

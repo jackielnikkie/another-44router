@@ -5,6 +5,7 @@ import { CLAUDE_API_HEADERS } from "../shared.js";
 // CLIProxyAPI parity: client_id, auth.kimi.com device+token, X-Msh-* headers, device_id.
 export default {
   id: "kimi",
+  hidden: true,
   priority: 170,
   alias: "kimi",
   // Legacy id + short alias from former kimi-coding registry entry
@@ -63,6 +64,8 @@ export default {
     // Flagship K3 — platform.kimi.ai id `kimi-k3`, Kimi Code OAuth id `k3` (up to 1M)
     { id: "kimi-k3", name: "Kimi K3" },
     { id: "k3", name: "Kimi K3 (Code)" },
+    { id: "k3.1-pro", name: "Kimi K3.1 Pro (Code)" },
+    { id: "k3.1-pro-highspeed", name: "Kimi K3.1 Pro Highspeed (Code)" },
     // Kimi Code subscription stable ids (map to K2.7 Code backend)
     { id: "kimi-for-coding", name: "Kimi for Coding" },
     { id: "kimi-for-coding-highspeed", name: "Kimi for Coding Highspeed" },

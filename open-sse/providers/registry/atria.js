@@ -1,5 +1,6 @@
 export default {
   id: "atria",
+  hidden: true,
   priority: 120,
   alias: "atria",
   aliases: [

@@ -2,7 +2,6 @@
 import p0 from "./alicode-intl.js";
 import p1 from "./alicode.js";
 import p2 from "./anthropic.js";
-import p3 from "./antigravity.js";
 import p4 from "./assemblyai.js";
 import p5 from "./aws-polly.js";
 import p6 from "./azure.js";
@@ -33,14 +32,10 @@ import p30 from "./fal-ai.js";
 import p31 from "./featherless.js";
 import p32 from "./firecrawl.js";
 import p33 from "./fireworks.js";
-import p34 from "./gemini-cli.js";
-import p35 from "./gemini.js";
 import p36 from "./github.js";
 import p37 from "./gitlab.js";
 import p38 from "./glm-cn.js";
 import p39 from "./glm.js";
-import p40 from "./google-pse.js";
-import p41 from "./google-tts.js";
 import p42 from "./grok-cli.js";
 import p43 from "./grok-web.js";
 import p44 from "./groq.js";
@@ -85,6 +80,7 @@ import p80 from "./searchapi.js";
 import p81 from "./searxng.js";
 import p82 from "./serper.js";
 import p83 from "./siliconflow.js";
+import p139 from "./sensenova.js";
 import p84 from "./stability-ai.js";
 import p85 from "./tavily.js";
 import p86 from "./together.js";
@@ -138,11 +134,25 @@ import p135 from "./minimax-code-global.js";
 import p136 from "./bedrock.js";
 import p137 from "./bedrock-xai.js";
 import p138 from "./nous.js";
+import p140 from "./deepseek-web.js";
+import p144 from "./muse-web.js";
+import p146 from "./chatgpt-web.js";
+import p147 from "./veoaifree-web.js";
+import p151 from "./uc-web.js";
+import p152 from "./runcrate.js";
+import p153 from "./nace.js";
+import p154 from "./sensenova-intl.js";
+import p155 from "./synthetic.js";
+import p156 from "./opendesign-go.js";
+import p157 from "./deeprelay.js";
+import p158 from "./qwencloud.js";
+import p159 from "./desearch.js";
+import p161 from "./chatgpt.js";
+import p162 from "./mistral-vibe.js";
 export default [
   p0,
   p1,
   p2,
-  p3,
   p4,
   p5,
   p6,
@@ -173,14 +183,10 @@ export default [
   p31,
   p32,
   p33,
-  p34,
-  p35,
   p36,
   p37,
   p38,
   p39,
-  p40,
-  p41,
   p42,
   p43,
   p44,
@@ -225,6 +231,7 @@ export default [
   p81,
   p82,
   p83,
+  p139,
   p84,
   p85,
   p86,
@@ -276,4 +283,19 @@ export default [
   p136,
   p137,
   p138,
+  p140,
+  p144,
+  p146,
+  p147,
+  p151,
+  p152,
+  p153,
+  p154,
+  p155,
+  p156,
+  p157,
+  p158,
+  p159,
+  p161,
+  p162,
 ];

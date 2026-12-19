@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import useThemeStore from "@/store/themeStore";
 
 // Subscribe to system theme changes
@@ -23,7 +23,19 @@ function getServerSnapshot() {
 }
 
 export function useTheme() {
-  const { theme, setTheme, toggleTheme, initTheme } = useThemeStore();
+  const {
+    theme,
+    setTheme,
+    toggleTheme,
+    initTheme,
+    style,
+    setStyle,
+    background,
+    setBackground,
+    customBackground,
+    setCustomBackground,
+    resetAppearance,
+  } = useThemeStore();
 
   // Use useSyncExternalStore to safely subscribe to system theme
   const systemPrefersDark = useSyncExternalStore(
@@ -55,6 +67,12 @@ export function useTheme() {
     setTheme,
     toggleTheme,
     isDark,
+    style,
+    setStyle,
+    background,
+    setBackground,
+    customBackground,
+    setCustomBackground,
+    resetAppearance,
   };
 }
-

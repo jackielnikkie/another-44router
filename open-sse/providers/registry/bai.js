@@ -1,5 +1,6 @@
 export default {
   id: "bai",
+  hidden: true,
   priority: 120,
   alias: "bai",
   aliases: [

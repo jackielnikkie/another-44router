@@ -5,6 +5,7 @@
 
 export default {
   id: "minimax-code-global",
+  hidden: true,
   priority: 80,
   alias: "mmg",
   display: {

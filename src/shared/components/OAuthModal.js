@@ -7,7 +7,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
 // Providers using the dynamic-port local callback proxy.
 // Browser OAuth: popup → auto callback → auto exchange → poll-status.
-const PROXY_OAUTH_PROVIDERS = new Set(["trae", "windsurf", "zed"]);
+const PROXY_OAUTH_PROVIDERS = new Set(["trae", "windsurf", "zed", "google-ai-plan"]);
 
 // Providers offering a paste-token fallback (import-token flow).
 // UX warns if the IDE (which issues the token) is not installed.
@@ -35,7 +35,7 @@ const PASTE_TOKEN_PROVIDERS = {
  * - Localhost: Auto callback via popup message
  * - Remote: Manual paste callback URL
  */
-export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, onClose, oauthMeta, idcConfig }) {
+export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, onClose, oauthMeta, idcConfig, reconnectConnectionId }) {
   const [step, setStep] = useState("waiting"); // waiting | input | success | error
   const [authData, setAuthData] = useState(null);
   const [callbackUrl, setCallbackUrl] = useState("");
@@ -69,6 +69,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   const [isLocalhost, setIsLocalhost] = useState(false);
   const [placeholderUrl, setPlaceholderUrl] = useState("/callback?code=...");
   const callbackProcessedRef = useRef(false);
+  const pollNowRef = useRef(null);
+  const [pollRetryAt, setPollRetryAt] = useState(null);
+  const [pollClock, setPollClock] = useState(0);
 
   // Detect if running on localhost (client-side only)
   useEffect(() => {
@@ -98,6 +101,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           // connection keeps the id sent to zed.dev (see register-session).
           ...(authData.systemId ? { systemId: authData.systemId } : {}),
           ...(oauthMeta ? { meta: oauthMeta } : {}),
+          ...(reconnectConnectionId ? { reconnectConnectionId } : {}),
         }),
       });
 
@@ -110,7 +114,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       setError(err.message);
       setStep("error");
     }
-  }, [authData, provider, oauthMeta]);
+  }, [authData, provider, oauthMeta, reconnectConnectionId]);
 
   const completeXaiManualCode = useCallback(async (code) => {
     if (!authData?.state) return;
@@ -162,7 +166,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         const res = await fetch(`/api/oauth/${provider}/poll`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ deviceCode, codeVerifier, extraData }),
+          body: JSON.stringify({ deviceCode, codeVerifier, extraData, ...(reconnectConnectionId ? { reconnectConnectionId } : {}) }),
         });
 
         const data = await res.json();
@@ -193,7 +197,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     setError("Authorization timeout");
     setStep("error");
     setPolling(false);
-  }, [provider]);
+  }, [provider, reconnectConnectionId]);
 
   // Stop the proxy owned by THIS modal session, at most once. Re-renders,
   // repeated closes, and post-completion calls are all no-ops by construction.
@@ -202,6 +206,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     if (flow.proxyStarted && !flow.stopSent && flow.proxyProvider) {
       flow.stopSent = true;
       fetch(`/api/oauth/${flow.proxyProvider}/stop-proxy`).catch(() => {});
+    }
+    if (flow.mistralVibeState && !flow.stopSent) {
+      flow.stopSent = true;
+      fetch(`/api/oauth/mistral-vibe/stop-proxy?state=${encodeURIComponent(flow.mistralVibeState)}`).catch(() => {});
     }
   }, []);
 
@@ -225,6 +233,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     // 2. Build the authorize URL with redirect_uri = proxy callback URL.
     const authorizeUrl = new URL(`/api/oauth/${providerId}/authorize`, window.location.origin);
     authorizeUrl.searchParams.set("redirect_uri", startData.callbackUrl);
+    // Reconnect replaces an existing grant and needs a fresh refresh token.
+    if (reconnectConnectionId) authorizeUrl.searchParams.set("force_consent", "1");
     const authRes = await fetch(authorizeUrl);
     const authData = await authRes.json();
     if (!authRes.ok) {
@@ -241,6 +251,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     const regBody = { state: authData.state };
     if (authData.codeVerifier) regBody.codeVerifier = authData.codeVerifier;
     if (authData.systemId) regBody.systemId = authData.systemId;
+    // The loopback proxy exchanges server-side, so it needs the exact redirect
+    // URI and (for re-login) the connection to update in place.
+    if (authData.redirectUri) regBody.redirectUri = authData.redirectUri;
+    if (reconnectConnectionId) regBody.reconnectConnectionId = reconnectConnectionId;
     const regRes = await fetch(`/api/oauth/${providerId}/register-session`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -262,15 +276,39 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     setStep("waiting");
     popupRef.current = window.open(authData.authUrl, "oauth_popup", "width=600,height=700");
     if (!popupRef.current) setStep("input"); // popup blocked → fall back to manual paste
-  }, [stopOwnedProxy]);
+  }, [stopOwnedProxy, reconnectConnectionId]);
 
   // Start OAuth flow (plain function by design: it is only invoked from the
   // open effect via ref and from user actions, so memoization would only add
   // an identity that re-triggers effects on every parent re-render).
   const startOAuthFlow = async () => {
     if (!provider) return;
+    callbackProcessedRef.current = false;
+    setPollRetryAt(null);
     try {
       setError(null);
+
+      // Mistral Vibe: PKCE sign-in on console.mistral.ai; server polls (>=15s)
+      // and saves the resulting API key as a connection. Popup never returns
+      // to our origin, so poll-status drives completion.
+      if (provider === "mistral-vibe") {
+        const authorizeUrl = new URL("/api/oauth/mistral-vibe/authorize", window.location.origin);
+        if (reconnectConnectionId) authorizeUrl.searchParams.set("reconnect_connection_id", reconnectConnectionId);
+        const res = await fetch(authorizeUrl.toString());
+        const data = await res.json();
+        if (!res.ok || !data.authUrl) throw new Error(data.error || "Failed to start Mistral sign-in");
+        if (!isOpenRef.current) {
+          if (data.state) fetch(`/api/oauth/mistral-vibe/stop-proxy?state=${encodeURIComponent(data.state)}`).catch(() => {});
+          return;
+        }
+        flowRef.current.mistralVibeState = data.state;
+        flowRef.current.stopSent = false;
+        setAuthData({ ...data, mistralVibeFlow: true });
+        setStep("waiting");
+        popupRef.current = window.open(data.authUrl, "oauth_popup", "width=600,height=700");
+        if (!popupRef.current) setStep("input");
+        return;
+      }
 
       // Trae/Windsurf: proxy OAuth (browser mode) — handled by dedicated flow.
       // Paste-token mode is handled by handleManualSubmit (no /authorize call).
@@ -296,6 +334,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         "minimax-code",
         "minimax-code-global",
         "nous",
+        "opencode-go",
+        "opencode-zen",
+        "opendesign-go",
       ];
       if (deviceCodeProviders.includes(provider)) {
         setIsDeviceCode(true);
@@ -342,6 +383,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           ? { _zcodePollToken: data._zcodePollToken }
           : (provider === "minimax-code" || provider === "minimax-code-global")
           ? { _minimaxPollByUser: data._minimaxPollByUser }
+          : provider === "opendesign-go"
+          ? { _deviceSecret: data._deviceSecret }
           : null;
         startPolling(
           // MiniMax's device-code variant returns no device_code: the token
@@ -364,6 +407,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       let redirectUri;
       if (provider === "codex") {
         redirectUri = "http://localhost:1455/auth/callback";
+      } else if (provider === "chatgpt") {
+        redirectUri = "http://127.0.0.1:1456/auth/callback";
       } else if (provider === "xai") {
         redirectUri = "http://127.0.0.1:56121/callback";
       } else {
@@ -422,11 +467,41 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         }
       }
 
-      setAuthData({ ...data, redirectUri, codexServerSide, xaiServerSide });
+      // ChatGPT: fixed-port loopback proxy (port 1456). The token exchange needs
+      // the client_id ChatGPT issues on the redirect, so the proxy completes it.
+      let chatgptServerSide = false;
+      if (provider === "chatgpt") {
+        try {
+          const proxyUrl = new URL(`/api/oauth/chatgpt/start-proxy`, window.location.origin);
+          proxyUrl.searchParams.set("state", data.state);
+          proxyUrl.searchParams.set("code_verifier", data.codeVerifier);
+          proxyUrl.searchParams.set("redirect_uri", redirectUri);
+          proxyUrl.searchParams.set("nonce", data.nonce || "");
+          if (reconnectConnectionId) proxyUrl.searchParams.set("reconnect_connection_id", reconnectConnectionId);
+          const proxyRes = await fetch(proxyUrl.toString());
+          const proxyData = await proxyRes.json();
+          chatgptServerSide = !!proxyData.serverSide;
+          if (!chatgptServerSide) {
+            // A listener without a registered session can never complete; free the port.
+            fetch("/api/oauth/chatgpt/stop-proxy").catch(() => {});
+          }
+          if (!proxyData.success) {
+            throw new Error(
+              proxyData.reason === "port_busy"
+                ? "Port 1456 in use; close the conflicting process and retry"
+                : proxyData.reason || "Could not start the ChatGPT callback server"
+            );
+          }
+        } catch (e) {
+          if (e?.message) throw e;
+        }
+      }
+
+      setAuthData({ ...data, redirectUri, codexServerSide, xaiServerSide, chatgptServerSide });
 
       // Take ownership of server-side proxies so close stops them exactly once
       // (replaces the per-provider stop branches; same behavior, one ledger).
-      if ((provider === "codex" && codexProxyActive) || (provider === "xai" && xaiProxyActive)) {
+      if ((provider === "codex" && codexProxyActive) || (provider === "xai" && xaiProxyActive) || (provider === "chatgpt" && chatgptServerSide)) {
         flowRef.current.proxyStarted = true;
         flowRef.current.proxyProvider = provider;
         flowRef.current.stopSent = false;
@@ -456,7 +531,13 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         if (!popupRef.current) {
           setStep("input");
         }
-      } else if (!isLocalhost || provider === "codex" || provider === "xai") {
+      } else if (provider === "chatgpt" && chatgptServerSide) {
+        setStep("waiting");
+        popupRef.current = window.open(data.authUrl, "oauth_popup", "width=600,height=700");
+        if (!popupRef.current) {
+          setStep("input");
+        }
+      } else if (!isLocalhost || provider === "codex" || provider === "xai" || provider === "chatgpt") {
         // Non-localhost or proxy failed: manual input mode
         setStep("input");
         window.open(data.authUrl, "_blank");
@@ -499,7 +580,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     setPasteToken("");
     setIdeStatus(null);
     pollingAbortRef.current = false;
-    flowRef.current = { proxyStarted: false, proxyProvider: null, stopSent: false };
+    callbackProcessedRef.current = false;
+    setPollRetryAt(null);
+    pollNowRef.current = null;
+    flowRef.current = { proxyStarted: false, proxyProvider: null, stopSent: false, mistralVibeState: null };
     // Best-effort IDE detection for paste-token providers (Trae/Windsurf)
     if (PASTE_TOKEN_PROVIDERS[provider]) {
       fetch(`/api/oauth/${provider}/ide-status`)
@@ -518,60 +602,122 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     if (isOpen) return;
     pollingAbortRef.current = true;
     openedRef.current = false;
+    callbackProcessedRef.current = false;
+    pollNowRef.current = null;
     stopOwnedProxy();
-    flowRef.current = { proxyStarted: false, proxyProvider: null, stopSent: false };
+    flowRef.current = { proxyStarted: false, proxyProvider: null, stopSent: false, mistralVibeState: null };
   }, [isOpen, provider, stopOwnedProxy]);
 
   // Server-side proxy mode (codex/xai fixed-port + trae/windsurf dynamic-port):
   // poll status until the proxy auto-exchanges and saves the connection.
   useEffect(() => {
-    const pollProvider = authData?.codexServerSide
+    const pollProvider = authData?.mistralVibeFlow
+      ? "mistral-vibe"
+      : authData?.codexServerSide
       ? "codex"
       : authData?.xaiServerSide
         ? "xai"
-        : authData?.proxyProvider
-          ? authData.proxyProvider
-          : null;
+        : authData?.chatgptServerSide
+          ? "chatgpt"
+          : authData?.proxyProvider
+            ? authData.proxyProvider
+            : null;
     if (!pollProvider || !authData?.state) return;
     if (callbackProcessedRef.current) return;
     let cancelled = false;
+    let timer = null;
+    let inFlight = false;
     const POLL_INTERVAL_MS = 1500;
-    const MAX_ATTEMPTS = 200; // ~5 minutes
+    // Google's consent/plan-upgrade screen can run past 5 minutes; its proxy
+    // keeps the listener for 10, so poll at least that long. Mistral polls
+    // upstream only every >=15s, so attempts count real server poll cycles.
+    const MAX_ATTEMPTS = pollProvider === "google-ai-plan" ? 400 : pollProvider === "mistral-vibe" ? 100 : 200;
     let attempts = 0;
 
-    const tick = async () => {
+    const fail = (message) => {
+      callbackProcessedRef.current = true;
+      setPollRetryAt(null);
+      setError(message);
+      setStep("error");
+    };
+
+    const schedule = (ms) => {
       if (cancelled || callbackProcessedRef.current) return;
+      timer = setTimeout(() => { timer = null; tick(false); }, Math.max(250, ms));
+    };
+
+    const tick = async (force) => {
+      if (cancelled || callbackProcessedRef.current) return;
+      if (inFlight) return;
+      if (timer) { clearTimeout(timer); timer = null; }
+      inFlight = true;
       attempts += 1;
       try {
-          const res = await fetch(`/api/oauth/${pollProvider}/poll-status?state=${encodeURIComponent(authData.state)}`);
-        const data = await res.json();
+        const forceParam = force ? "&force=1" : "";
+        const res = await fetch(`/api/oauth/${pollProvider}/poll-status?state=${encodeURIComponent(authData.state)}${forceParam}`);
+        let data = null;
+        try { data = await res.json(); } catch { data = null; }
         if (cancelled || callbackProcessedRef.current) return;
-        if (data.status === "done") {
+        if (!res.ok || data?.error) {
+          fail(data?.error || `Status check failed (HTTP ${res.status})`);
+          return;
+        }
+        if (data?.status === "done") {
           callbackProcessedRef.current = true;
+          setPollRetryAt(null);
           setStep("success");
           onSuccessRef.current?.();
           return;
         }
-        if (data.status === "error") {
-          callbackProcessedRef.current = true;
-          setError(data.error || "Authentication failed");
-          setStep("error");
+        if (data?.status === "error") {
+          fail(data.error || "Authentication failed");
+          return;
+        }
+        if (data?.status === "unknown" && pollProvider === "mistral-vibe") {
+          fail("Sign-in session expired; start again");
+          return;
+        }
+        if (pollProvider === "mistral-vibe") {
+          const retryAfterMs = Number.isFinite(data?.retryAfterMs) ? Math.max(0, data.retryAfterMs) : 15000;
+          const nowMs = Date.now();
+          setPollClock(nowMs);
+          setPollRetryAt(retryAfterMs > 0 ? nowMs + retryAfterMs : null);
+          if (attempts >= MAX_ATTEMPTS) {
+            fail("Authentication timeout");
+            return;
+          }
+          schedule(retryAfterMs > 0 ? retryAfterMs : POLL_INTERVAL_MS);
           return;
         }
       } catch {
         // Network error, keep polling
+      } finally {
+        inFlight = false;
       }
+      if (cancelled || callbackProcessedRef.current) return;
       if (attempts >= MAX_ATTEMPTS) {
-        callbackProcessedRef.current = true;
-        setError("Authentication timeout");
-        setStep("error");
+        fail("Authentication timeout");
         return;
       }
-      setTimeout(tick, POLL_INTERVAL_MS);
+      schedule(POLL_INTERVAL_MS);
     };
-    setTimeout(tick, POLL_INTERVAL_MS);
-    return () => { cancelled = true; };
+
+    const trigger = () => { tick(true); };
+    pollNowRef.current = trigger;
+    timer = setTimeout(() => { timer = null; tick(false); }, POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      if (pollNowRef.current === trigger) pollNowRef.current = null;
+    };
   }, [authData]);
+
+  // Tick the countdown shown for the Mistral poll wait.
+  useEffect(() => {
+    if (!pollRetryAt || step !== "waiting") return;
+    const id = setInterval(() => setPollClock(Date.now()), 500);
+    return () => clearInterval(id);
+  }, [pollRetryAt, step]);
 
   // Listen for OAuth callback via multiple methods
   useEffect(() => {
@@ -677,19 +823,66 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
 
       const input = callbackUrl.trim();
 
+      // ChatGPT (SIWC): the callback carries the issued client_id the token
+      // exchange must reuse; the server-side proxy normally consumes this.
+      if (provider === "chatgpt" && input.includes("://")) {
+        const callback = new URL(input);
+        const callbackError = callback.searchParams.get("error");
+        if (callbackError) {
+          throw new Error(callback.searchParams.get("error_description") || callbackError);
+        }
+        const code = callback.searchParams.get("code") || "";
+        if (!code) throw new Error("No authorization code found in URL");
+        const res = await fetch("/api/oauth/chatgpt/exchange", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            code,
+            state: callback.searchParams.get("state") || authData?.state,
+            redirectUri: authData?.redirectUri,
+            codeVerifier: authData?.codeVerifier,
+            meta: {
+              clientId: callback.searchParams.get("client_id") || undefined,
+              nonce: authData?.nonce,
+            },
+            ...(reconnectConnectionId ? { reconnectConnectionId } : {}),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        setStep("success");
+        onSuccessRef.current?.();
+        return;
+      }
+
       // Trae/Windsurf/Zed proxy flow fallback (popup blocked): paste the full callback URL
       if (PROXY_OAUTH_PROVIDERS.has(provider) && input) {
+        let manualCode = input;
+        let manualState = authData?.state;
+        // Google's loopback URL carries a plain code (not a provider-specific
+        // payload), so pull it out instead of forwarding the whole URL.
+        if (provider === "google-ai-plan" && input.includes("://")) {
+          const callback = new URL(input);
+          const callbackError = callback.searchParams.get("error");
+          if (callbackError) {
+            throw new Error(callback.searchParams.get("error_description") || callbackError);
+          }
+          manualCode = callback.searchParams.get("code") || "";
+          manualState = callback.searchParams.get("state") || manualState;
+          if (!manualCode) throw new Error("No authorization code found in URL");
+        }
         const res = await fetch(`/api/oauth/${provider}/exchange`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            code: input,
-            state: authData?.state,
+            code: manualCode,
+            state: manualState,
             // Zed manual fallback needs the same attempt material as the
             // automatic path (redirectUri + RSA verifier + system_id).
             ...(authData?.redirectUri ? { redirectUri: authData.redirectUri } : {}),
             ...(authData?.codeVerifier ? { codeVerifier: authData.codeVerifier } : {}),
             ...(authData?.systemId ? { systemId: authData.systemId } : {}),
+            ...(reconnectConnectionId ? { reconnectConnectionId } : {}),
           }),
         });
         const data = await res.json();
@@ -754,7 +947,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   const isXaiProvider = provider === "xai";
   const isKimchiProvider = provider === "kimchi";
   const deviceLoginUrl = deviceData?.verification_uri_complete || deviceData?.verification_uri || "";
-  const modalTitle = isXaiProvider ? "Connect Grok Build OAuth" : `Connect ${providerInfo.name}`;
+  const mistralWaitSeconds = pollRetryAt ? Math.max(0, Math.ceil((pollRetryAt - pollClock) / 1000)) : 0;
+  const modalTitle = reconnectConnectionId
+    ? `Reconnect ${providerInfo.name}`
+    : isXaiProvider ? "Connect Grok Build OAuth" : `Connect ${providerInfo.name}`;
   const manualPlaceholder = isXaiProvider
     ? "http://127.0.0.1:56121/callback?code=... or copied code"
     : isKimchiProvider
@@ -817,7 +1013,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
             {authMode === "paste-token" && PASTE_TOKEN_PROVIDERS[provider] && (
               <div className="space-y-3">
                 {ideStatus && !ideStatus.installed && (
-                  <div className={`px-3 py-2 rounded-lg text-sm ${PASTE_TOKEN_PROVIDERS[provider].ideOptional ? "bg-blue-500/10 text-blue-700 dark:text-blue-300" : "bg-yellow-500/10 text-yellow-700 dark:text-yellow-300"}`}>
+                  <div className={`px-3 py-2 rounded-lg text-sm ${PASTE_TOKEN_PROVIDERS[provider].ideOptional ? "bg-blue-500/10 text-blue-700 dark:text-blue-300" : "bg-yellow-500/10 text-yellow-600 dark:text-yellow-300"}`}>
                     {PASTE_TOKEN_PROVIDERS[provider].ideName} IDE not detected.
                     {PASTE_TOKEN_PROVIDERS[provider].ideOptional
                       ? " You can still grab the token from DevTools."
@@ -840,8 +1036,38 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           </>
         )}
 
+        {/* Mistral Vibe: browser sign-in on console.mistral.ai, server polls status */}
+        {(step === "waiting" || step === "input") && provider === "mistral-vibe" && (
+          <>
+            <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-sidebar/50">
+              <span className="material-symbols-outlined text-base text-primary animate-spin">progress_activity</span>
+              <span className="text-sm">
+                {pollRetryAt && mistralWaitSeconds > 0
+                  ? `Approved in browser? Checking again in ${mistralWaitSeconds}s…`
+                  : "Waiting for Mistral sign-in approval…"}
+              </span>
+            </div>
+            <p className="text-sm text-text-muted">
+              Sign in with the Mistral account to add. Approve the Vibe CLI sign-in request in the opened page; this dialog continues automatically.
+            </p>
+            <div className="flex gap-2">
+              <Input value={authData?.authUrl || ""} readOnly className="flex-1 font-mono text-xs" />
+              <Button variant="secondary" icon={copied === "mv_url" ? "check" : "content_copy"} onClick={() => copy(authData?.authUrl, "mv_url")} disabled={!authData?.authUrl}>
+                Copy
+              </Button>
+              <Button variant="secondary" icon="open_in_new" onClick={() => window.open(authData?.authUrl, "_blank", "noopener,noreferrer")} disabled={!authData?.authUrl}>
+                Open
+              </Button>
+            </div>
+            <div className="flex gap-2">
+              <Button onClick={() => pollNowRef.current?.()} variant="secondary" fullWidth disabled={!authData?.state}>Check Now</Button>
+              <Button onClick={handleClose} variant="ghost" fullWidth>Cancel</Button>
+            </div>
+          </>
+        )}
+
         {/* Waiting + Manual Input combined (non-device-code, non-proxy) */}
-        {(step === "waiting" || step === "input") && !isDeviceCode && !PROXY_OAUTH_PROVIDERS.has(provider) && (
+        {(step === "waiting" || step === "input") && !isDeviceCode && !PROXY_OAUTH_PROVIDERS.has(provider) && provider !== "mistral-vibe" && (
           <>
             {/* Option A: Auto via popup */}
             <div className="flex items-center gap-2 px-3 py-2 border border-border rounded-lg bg-sidebar/50">
@@ -1010,4 +1236,6 @@ OAuthModal.propTypes = {
     startUrl: PropTypes.string,
     region: PropTypes.string,
   }),
+  /** When set, the OAuth result refreshes this existing connection instead of adding one */
+  reconnectConnectionId: PropTypes.string,
 };

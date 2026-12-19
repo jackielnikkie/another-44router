@@ -5,6 +5,7 @@
 // Meta issues no refresh token for the subscription flow → re-login on 401.
 export default {
   id: "muse",
+  hidden: true,
   priority: 120,
   alias: "muse",
   aliases: [
@@ -49,6 +50,8 @@ export default {
       format: "openai-responses",
       baseUrl: "https://api.meta.ai/v1/responses",
       auth: { combined: true, header: "Authorization", scheme: "bearer", hooks: ["museHeaders"] },
+      // Strict Responses API: rejects top-level reasoning_effort, needs reasoning:{effort,summary}.
+      thinkingFormat: "openai-responses",
     },
   ],
   models: [

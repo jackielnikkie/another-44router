@@ -11,6 +11,7 @@ import {
 
 const nous = {
   id: "nous",
+  hidden: true,
   priority: 65,
   hasFree: true,
   alias: "nous",

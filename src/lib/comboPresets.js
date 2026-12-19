@@ -1,17 +1,27 @@
 /**
  * Build Cursor / Claude default combo presets.
  * Combo names match client-native model IDs (no provider prefix);
- * each is seeded with the matching prefixed 44router model so routing works.
+ * each is seeded with the matching prefixed 9router model so routing works.
  */
 
 import { getProviderModels } from "open-sse/config/providerModels.js";
-import { CLI_TOOLS } from "@/shared/constants/cliTools";
 
 export const VALID_COMBO_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/;
 export const PRESET_SOURCES = new Set(["cursor", "claude"]);
 
 const CURSOR_ALIAS = "cu";
 const CLAUDE_ALIAS = "cc";
+
+/** Claude Code model slots + aliases. */
+const CLAUDE_TOOL = {
+  modelAliases: ["default", "sonnet", "opus", "fable", "haiku", "opusplan"],
+  defaultModels: [
+    { id: "fable", name: "Claude Fable", alias: "fable", defaultValue: "cc/claude-fable-5" },
+    { id: "opus", name: "Claude Opus", alias: "opus", defaultValue: "cc/claude-opus-5" },
+    { id: "sonnet", name: "Claude Sonnet", alias: "sonnet", defaultValue: "cc/claude-sonnet-5" },
+    { id: "haiku", name: "Claude Haiku", alias: "haiku", defaultValue: "cc/claude-haiku-4-5-20251001" },
+  ],
+};
 
 /** Extra Claude Code aliases not listed in defaultModels. */
 const CLAUDE_EXTRA_ALIAS_TARGETS = {
@@ -81,7 +91,7 @@ export function buildClaudePresetItems() {
   const seen = new Set();
   const out = itemsFromProviderModels(getProviderModels(CLAUDE_ALIAS), CLAUDE_ALIAS, seen);
 
-  const claudeTool = CLI_TOOLS.claude || {};
+  const claudeTool = CLAUDE_TOOL;
   for (const entry of claudeTool.defaultModels || []) {
     const name = entry.alias || entry.id;
     const target = entry.defaultValue;

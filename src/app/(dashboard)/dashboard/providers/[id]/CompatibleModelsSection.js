@@ -4,20 +4,8 @@ import { useState } from "react";
 import PropTypes from "prop-types";
 import { Button } from "@/shared/components";
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
-import { summarizeResults, speedTier, formatLatency, probeModel, mapWithConcurrency, PROBE_CONCURRENCY } from "@/shared/utils/modelSpeed";
-
-// Parallel probes are capped by PROBE_CONCURRENCY: a compatible node can hold
-// dozens of models and the ping route fans out to a real upstream call per model.
-
-const TIER_COLOR = {
-  fast: "text-green-500 bg-green-500/10",
-  mid: "text-yellow-500 bg-yellow-500/10",
-  slow: "text-red-500 bg-red-500/10",
-  unknown: "text-text-muted bg-surface-2",
-};
-
-function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias, onTest, result, isTesting }) {
-  const testStatus = result ? (result.ok ? "ok" : "error") : null;
+function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias, onTest, testResult, isTesting }) {
+  const testStatus = testResult ? (testResult.ok ? "ok" : "error") : null;
   const borderColor = testStatus === "ok"
     ? "border-green-500/40"
     : testStatus === "error"
@@ -71,14 +59,9 @@ function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias,
               </span>
             </div>
           )}
-          {result && (
-            <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${TIER_COLOR[speedTier(result.latencyMs)]}`}>
-              {result.ok ? formatLatency(result.latencyMs) : "fail"}
-            </span>
-          )}
         </div>
-        {result && !result.ok && result.error && (
-          <p className="text-[10px] text-red-500 mt-1 truncate" title={result.error}>{result.error}</p>
+        {testStatus === "error" && !isTesting && (
+          <p role="status" className="mt-1 break-words text-xs text-red-500">{testResult.error}</p>
         )}
       </div>
       <button
@@ -92,97 +75,28 @@ function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias,
   );
 }
 
-CompatibleModelRow.propTypes = {
-  modelId: PropTypes.string.isRequired,
-  fullModel: PropTypes.string.isRequired,
-  copied: PropTypes.string,
-  onCopy: PropTypes.func.isRequired,
-  onDeleteAlias: PropTypes.func.isRequired,
-  onTest: PropTypes.func,
-  result: PropTypes.shape({
-    ok: PropTypes.bool,
-    latencyMs: PropTypes.number,
-    error: PropTypes.string,
-  }),
-  isTesting: PropTypes.bool,
-};
-
-// Result card: which models answer, which don't, and how fast.
-function TestResultsCard({ models, results, running }) {
-  const summary = summarizeResults(results);
-  const tested = models
-    .map((model) => ({ id: model.id, result: results[model.id] }))
-    .filter((row) => row.result)
-    .sort((a, b) => {
-      if (a.result.ok !== b.result.ok) return a.result.ok ? -1 : 1;
-      if (a.result.ok) return (a.result.latencyMs ?? Infinity) - (b.result.latencyMs ?? Infinity);
-      return a.id.localeCompare(b.id);
-    });
-
-  return (
-    <div className="rounded-lg border border-border p-3 flex flex-col gap-3">
-      <div className="flex items-center gap-2 flex-wrap text-xs">
-        <span className="font-semibold text-text-main">
-          {running ? `Testing ${tested.length}/${models.length}…` : `${summary.total} tested`}
-        </span>
-        <span className="text-green-500">{summary.ok} ok</span>
-        <span className="text-red-500">{summary.fail} fail</span>
-        {summary.median != null && (
-          <span className="text-text-muted">median {formatLatency(summary.median)}</span>
-        )}
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {tested.map(({ id, result }) => (
-          <div
-            key={id}
-            className={`flex flex-col gap-0.5 rounded-md border px-2 py-1.5 ${
-              result.ok ? "border-green-500/30 bg-green-500/5" : "border-red-500/30 bg-red-500/5"
-            }`}
-          >
-            <div className="flex items-center gap-1.5">
-              <span
-                className="material-symbols-outlined text-sm"
-                style={{ color: result.ok ? "#22c55e" : "#ef4444" }}
-              >
-                {result.ok ? "check_circle" : "cancel"}
-              </span>
-              <code className="text-[11px] font-mono truncate flex-1" title={id}>{id}</code>
-              <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0 ${TIER_COLOR[speedTier(result.latencyMs)]}`}>
-                {result.ok ? formatLatency(result.latencyMs) : "fail"}
-              </span>
-            </div>
-            {!result.ok && result.error && (
-              <p className="text-[10px] text-red-500 break-words line-clamp-2" title={result.error}>{result.error}</p>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-TestResultsCard.propTypes = {
-  models: PropTypes.arrayOf(PropTypes.shape({ id: PropTypes.string.isRequired })).isRequired,
-  results: PropTypes.object.isRequired,
-  running: PropTypes.bool,
-};
-
 export default function CompatibleModelsSection({ providerStorageAlias, providerDisplayAlias, modelAliases, customModels, copied, onCopy, onDeleteAlias, onAddCustomModel, onDeleteCustomModel, connections, isAnthropic }) {
   const [newModel, setNewModel] = useState("");
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [testingModelId, setTestingModelId] = useState(null);
-  const [testAllRunning, setTestAllRunning] = useState(false);
-  const [results, setResults] = useState({});
-
-  const runTest = (modelId) => probeModel(`${providerStorageAlias}/${modelId}`, "llm");
+  const [modelTestResults, setModelTestResults] = useState({});
 
   const handleTestModel = async (modelId) => {
-    if (testingModelId || testAllRunning) return;
+    if (testingModelId) return;
     setTestingModelId(modelId);
     try {
-      const result = await runTest(modelId);
-      setResults((prev) => ({ ...prev, [modelId]: result }));
+      const res = await fetch("/api/models/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: `${providerStorageAlias}/${modelId}` }),
+      });
+      const data = await res.json();
+      const ok = res.ok && data.ok === true;
+      const error = ok ? null : data.error || `Model test failed (HTTP ${res.status})`;
+      setModelTestResults((prev) => ({ ...prev, [modelId]: { ok, error } }));
+    } catch {
+      setModelTestResults((prev) => ({ ...prev, [modelId]: { ok: false, error: "Model test failed" } }));
     } finally {
       setTestingModelId(null);
     }
@@ -194,21 +108,6 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     providerAlias: providerStorageAlias,
     type: "llm",
   });
-
-  const handleTestAll = async () => {
-    if (testAllRunning || allModels.length === 0) return;
-    setTestAllRunning(true);
-    setResults({});
-    const ids = allModels.map((model) => model.id);
-    try {
-      await mapWithConcurrency(ids, PROBE_CONCURRENCY, async (id) => {
-        const result = await runTest(id);
-        setResults((prev) => ({ ...prev, [id]: result }));
-      });
-    } finally {
-      setTestAllRunning(false);
-    }
-  };
 
   const handleAdd = async () => {
     if (!newModel.trim() || adding) return;
@@ -266,7 +165,6 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
   };
 
   const canImport = connections.some((conn) => conn.isActive !== false);
-  const canTest = connections.length > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -293,25 +191,12 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
         <Button size="sm" variant="secondary" icon="download" onClick={handleImport} disabled={!canImport || importing}>
           {importing ? "Importing..." : "Import from /models"}
         </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          icon="science"
-          onClick={handleTestAll}
-          disabled={!canTest || testAllRunning || allModels.length === 0}
-        >
-          {testAllRunning ? "Testing..." : "Test All"}
-        </Button>
       </div>
 
       {!canImport && (
         <p className="text-xs text-text-muted">
           Add a connection to enable importing models.
         </p>
-      )}
-
-      {Object.keys(results).length > 0 && (
-        <TestResultsCard models={allModels} results={results} running={testAllRunning} />
       )}
 
       {allModels.length > 0 && (
@@ -324,8 +209,8 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
               copied={copied}
               onCopy={onCopy}
               onDeleteAlias={() => source === "custom" ? onDeleteCustomModel(id) : onDeleteAlias(alias)}
-              onTest={canTest ? () => handleTestModel(id) : undefined}
-              result={results[id]}
+              onTest={connections.length > 0 ? () => handleTestModel(id) : undefined}
+              testResult={modelTestResults[id]}
               isTesting={testingModelId === id}
             />
           ))}

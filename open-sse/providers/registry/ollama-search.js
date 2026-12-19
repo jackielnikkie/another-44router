@@ -1,5 +1,6 @@
 export default {
   id: "ollama-search",
+  hidden: true,
   alias: "ollama-search",
   display: {
     name: "Ollama Search",

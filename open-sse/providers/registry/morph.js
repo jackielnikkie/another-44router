@@ -1,5 +1,6 @@
 export default {
   id: "morph",
+  hidden: true,
   alias: "morph",
   aliases: ["morphllm"],
   uiAlias: "morph",
