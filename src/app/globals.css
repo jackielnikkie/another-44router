@@ -1713,3 +1713,179 @@ html.lg-sidebar-open .lg-scroll-region {
   }
   .login-orb-layer { transition: none; }
 }
+
+/* ============================================================
+   Login sky-drop hero, wrong-password jail, success gate
+   ============================================================ */
+.login-hero {
+  position: relative;
+  animation: login-drop-sky 1.2s cubic-bezier(0.2, 0.85, 0.25, 1) both;
+  will-change: transform, opacity;
+}
+.login-hero .login-logo {
+  animation: login-logo-float 5.5s ease-in-out infinite;
+}
+.login-hero .login-title,
+.login-hero .login-card {
+  animation: none;
+}
+.login-impact {
+  position: absolute;
+  left: 50%;
+  top: 35%;
+  width: 34rem;
+  height: 34rem;
+  max-width: 120vw;
+  max-height: 120vw;
+  transform: translate(-50%, -50%) scale(0.1);
+  border-radius: 9999px;
+  border: 2px solid rgba(255, 170, 120, 0.75);
+  box-shadow: 0 0 70px rgba(229, 106, 74, 0.55), inset 0 0 80px rgba(229, 106, 74, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+  animation: login-impact-burst 1.05s ease-out 0.72s both;
+}
+@keyframes login-drop-sky {
+  0% { transform: translate3d(0, -118vh, 0) scale(0.84) rotate(-2.5deg); opacity: 0; }
+  45% { opacity: 1; }
+  62% { transform: translate3d(0, 16px, 0) scale(1.03) rotate(0.8deg); }
+  76% { transform: translate3d(0, -9px, 0) scale(0.99) rotate(-0.4deg); }
+  88% { transform: translate3d(0, 4px, 0) scale(1.006) rotate(0.1deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(0); opacity: 1; }
+}
+@keyframes login-impact-burst {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.15); }
+  25% { opacity: 0.85; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.15); }
+}
+
+/* Wrong password: glass jail bars slam down over the card */
+.login-card-wrap { position: relative; }
+.login-hero.is-jailed .login-card-wrap {
+  animation: login-jail-shake 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+.login-jail {
+  position: absolute;
+  inset: -1px;
+  border-radius: 22px;
+  overflow: hidden;
+  z-index: 20;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    linear-gradient(180deg, rgba(190, 30, 30, 0.16), rgba(70, 8, 8, 0.42)),
+    repeating-linear-gradient(90deg,
+      rgba(226, 234, 246, 0.94) 0px,
+      rgba(226, 234, 246, 0.94) 7px,
+      rgba(96, 110, 132, 0.55) 7px,
+      rgba(96, 110, 132, 0.55) 10px,
+      transparent 10px,
+      transparent 25px);
+  box-shadow:
+    inset 0 0 46px rgba(255, 70, 50, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 0 0 1px rgba(255, 120, 100, 0.4),
+    0 18px 48px -18px rgba(255, 60, 40, 0.55);
+  transform: translateY(-112%);
+  opacity: 0;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+}
+.login-jail.is-down {
+  transform: translateY(0);
+  opacity: 1;
+  animation: login-jail-slam 0.4s cubic-bezier(0.34, 1.45, 0.64, 1) both;
+}
+.login-jail-lock {
+  font-size: 38px !important;
+  color: #ffe1d6;
+  padding: 12px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, rgba(210, 55, 45, 0.92), rgba(64, 10, 10, 0.92));
+  box-shadow: 0 0 0 4px rgba(255, 160, 140, 0.22), 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+@keyframes login-jail-slam {
+  0% { transform: translateY(-112%); opacity: 0; }
+  70% { transform: translateY(6px); opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes login-jail-shake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-9px) rotate(-0.6deg); }
+  30% { transform: translateX(8px) rotate(0.5deg); }
+  45% { transform: translateX(-6px); }
+  60% { transform: translateX(5px); }
+  75% { transform: translateX(-3px); }
+}
+
+/* Success: full-screen gate opens and reveals light */
+.login-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  visibility: hidden;
+  overflow: hidden;
+}
+.login-gate.is-open { visibility: visible; }
+.login-gate-light {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 248, 238, 1) 0%, rgba(255, 206, 166, 0.92) 26%, rgba(229, 106, 74, 0.55) 52%, rgba(15, 12, 18, 0.15) 82%);
+  opacity: 0;
+  transform: scale(0.15);
+}
+.login-gate.is-open .login-gate-light {
+  animation: login-gate-burst 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+.login-gate-door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.5%;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03) 45%, rgba(0, 0, 0, 0.25)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 64px),
+    linear-gradient(135deg, rgba(30, 30, 36, 0.92), rgba(16, 16, 20, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.45), 0 0 60px rgba(0, 0, 0, 0.55);
+  will-change: transform;
+}
+.login-gate-door-left { left: 0; border-radius: 0 20px 20px 0; }
+.login-gate-door-right { right: 0; border-radius: 20px 0 0 20px; }
+.login-gate.is-open .login-gate-door-left {
+  animation: login-gate-left 0.82s cubic-bezier(0.68, 0, 0.22, 1) 0.06s both;
+}
+.login-gate.is-open .login-gate-door-right {
+  animation: login-gate-right 0.82s cubic-bezier(0.68, 0, 0.22, 1) 0.06s both;
+}
+@keyframes login-gate-left {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-103%); }
+}
+@keyframes login-gate-right {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(103%); }
+}
+@keyframes login-gate-burst {
+  0% { opacity: 0; transform: scale(0.15); }
+  40% { opacity: 0.85; }
+  100% { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-hero,
+  .login-hero .login-logo,
+  .login-impact,
+  .login-jail,
+  .login-jail.is-down,
+  .login-hero.is-jailed .login-card-wrap,
+  .login-gate.is-open .login-gate-light,
+  .login-gate.is-open .login-gate-door-left,
+  .login-gate.is-open .login-gate-door-right {
+    animation: none !important;
+  }
+  .login-impact { display: none; }
+}

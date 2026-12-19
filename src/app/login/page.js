@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Card from "@/shared/components/Card";
 import Button from "@/shared/components/Button";
 import Input from "@/shared/components/Input";
@@ -21,6 +21,33 @@ export default function LoginPage() {
   const [samlLoginLabel, setSamlLoginLabel] = useState("Sign in with SAML SSO");
   const [mustChange, setMustChange] = useState(false);
   const [newPassword, setNewPassword] = useState("");
+  const [gateOpening, setGateOpening] = useState(false);
+  const [jailActive, setJailActive] = useState(false);
+  const jailTimerRef = useRef(null);
+  const gateTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    clearTimeout(jailTimerRef.current);
+    clearTimeout(gateTimerRef.current);
+  }, []);
+
+  const openGateAndGo = (url) => {
+    setGateOpening(true);
+    clearTimeout(gateTimerRef.current);
+    gateTimerRef.current = setTimeout(() => window.location.assign(url), 980);
+  };
+
+  const triggerJail = () => {
+    setJailActive(true);
+    clearTimeout(jailTimerRef.current);
+    jailTimerRef.current = setTimeout(() => setJailActive(false), 1900);
+  };
+
+  const releaseJail = () => {
+    if (!jailActive) return;
+    clearTimeout(jailTimerRef.current);
+    setJailActive(false);
+  };
 
   // Countdown for rate-limit
   useEffect(() => {
@@ -68,6 +95,8 @@ export default function LoginPage() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (gateOpening || loading) return;
+    releaseJail();
     setLoading(true);
     setError("");
     setResetHint("");
@@ -85,15 +114,17 @@ export default function LoginPage() {
           setMustChange(true);
           return;
         }
-        window.location.assign("/dashboard");
+        openGateAndGo("/dashboard");
       } else {
         const data = await res.json();
         setError(data.error || "Invalid password");
+        triggerJail();
         if (data.resetHint) setResetHint(data.resetHint);
         if (data.retryAfter) setRetryAfter(Number(data.retryAfter));
       }
     } catch (err) {
       setError("An error occurred. Please try again.");
+      triggerJail();
     } finally {
       setLoading(false);
     }
@@ -111,10 +142,11 @@ export default function LoginPage() {
         body: JSON.stringify({ currentPassword: password, newPassword }),
       });
       if (res.ok) {
-        window.location.assign("/dashboard");
+        openGateAndGo("/dashboard");
       } else {
         const data = await res.json();
         setError(data.error || "Failed to set password");
+        triggerJail();
       }
     } catch (err) {
       setError("An error occurred. Please try again.");
@@ -124,11 +156,11 @@ export default function LoginPage() {
   };
 
   const handleOidcLogin = () => {
-    window.location.href = "/api/auth/oidc/start";
+    openGateAndGo("/api/auth/oidc/start");
   };
 
   const handleSamlLogin = () => {
-    window.location.href = "/api/auth/saml/start";
+    openGateAndGo("/api/auth/saml/start");
   };
 
   const isSsoEnabled = ["sso", "oidc", "saml", "both"].includes(authMode);
@@ -155,7 +187,8 @@ export default function LoginPage() {
   return (
     <div className="min-h-dvh flex items-center justify-center bg-bg lg-stage lg-app-shell p-4 relative overflow-hidden">
       <LoginBackdrop />
-      <div className="relative z-10 w-full max-w-md">
+      <div className={`relative z-10 w-full max-w-md login-hero ${jailActive ? "is-jailed" : ""}`}>
+        <span className="login-impact" aria-hidden="true" />
         <div className="text-center mb-8">
           <img src="/logo.jpg" alt="Another 44Router" className="login-logo mx-auto mb-4 size-16 rounded-2xl object-cover shadow-sm ring-1 ring-black/5 dark:ring-white/10" />
           <h1 className="login-title text-3xl font-bold mb-2">Another 44Router</h1>
@@ -168,6 +201,7 @@ export default function LoginPage() {
           </p>
         </div>
 
+        <div className="login-card-wrap">
         <Card className="login-card">
           {mustChange ? (
             <form onSubmit={handleSetNewPassword} className="flex flex-col gap-4">
@@ -185,20 +219,20 @@ export default function LoginPage() {
                 autoFocus
                 error={error}
               />
-              <Button type="submit" variant="primary" className="w-full" loading={loading} disabled={!newPassword}>
+              <Button type="submit" variant="primary" className="w-full" loading={loading} disabled={!newPassword || gateOpening}>
                 Set password
               </Button>
             </form>
           ) : (
           <div className="flex flex-col gap-4">
             {samlAvailable && (
-              <Button type="button" variant={passwordAvailable ? "secondary" : "primary"} className="w-full" onClick={handleSamlLogin}>
+              <Button type="button" variant={passwordAvailable ? "secondary" : "primary"} className="w-full" onClick={handleSamlLogin} disabled={gateOpening}>
                 {samlLoginLabel}
               </Button>
             )}
 
             {oidcAvailable && (
-              <Button type="button" variant={passwordAvailable ? "secondary" : "primary"} className="w-full" onClick={handleOidcLogin}>
+              <Button type="button" variant={passwordAvailable ? "secondary" : "primary"} className="w-full" onClick={handleOidcLogin} disabled={gateOpening}>
                 {oidcLoginLabel}
               </Button>
             )}
@@ -226,7 +260,10 @@ export default function LoginPage() {
                     autoComplete="current-password"
                     placeholder="Enter password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      releaseJail();
+                    }}
                     required
                     autoFocus={!oidcAvailable}
                     error={error}
@@ -248,7 +285,7 @@ export default function LoginPage() {
                   variant="primary"
                   className="w-full"
                   loading={loading}
-                  disabled={retryAfter > 0}
+                  disabled={retryAfter > 0 || gateOpening}
                 >
                   {retryAfter > 0 ? `Wait ${retryAfter}s` : "Login"}
                 </Button>
@@ -268,6 +305,15 @@ export default function LoginPage() {
           </div>
           )}
         </Card>
+        <div className={`login-jail ${jailActive ? "is-down" : ""}`} aria-hidden="true">
+          <span className="login-jail-lock material-symbols-outlined">lock</span>
+        </div>
+        </div>
+      </div>
+      <div className={`login-gate ${gateOpening ? "is-open" : ""}`} aria-hidden="true">
+        <span className="login-gate-light" />
+        <span className="login-gate-door login-gate-door-left" />
+        <span className="login-gate-door login-gate-door-right" />
       </div>
     </div>
   );
